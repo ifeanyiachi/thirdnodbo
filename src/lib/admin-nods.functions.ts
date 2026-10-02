@@ -1,0 +1,79 @@
+import { createServerFn } from '@tanstack/react-start'
+import { eq, desc, count, and, isNull, ilike, or } from 'drizzle-orm'
+import { requireAdmin } from './auth.functions'
+import { logAdminAction } from './admin-audit.functions'
+import { db } from './db'
+import { nods, users } from './db/schema'
+import { escapeLike } from './utils'
+
+export const getAdminNods = createServerFn({ method: 'GET' })
+  .validator(
+    (input: { page?: number; status?: string; search?: string }) => input,
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin()
+
+    const page = data.page ?? 1
+    const limit = 25
+    const offset = (page - 1) * limit
+
+    const conditions = [isNull(nods.deletedAt)]
+
+    if (data.status && data.status !== 'all') {
+      conditions.push(eq(nods.status, data.status as any))
+    }
+
+    if (data.search) {
+      const pattern = `%${escapeLike(data.search)}%`
+      conditions.push(
+        or(ilike(nods.summary, pattern), ilike(nods.messageBody, pattern))!,
+      )
+    }
+
+    const where = and(...conditions)
+
+    const [rows, [totalRow]] = await Promise.all([
+      db
+        .select({
+          id: nods.id,
+          summary: nods.summary,
+          status: nods.status,
+          senderName: users.name,
+          senderEmail: users.email,
+          hiddenFromWall: nods.hiddenFromWall,
+          createdAt: nods.createdAt,
+          publishedAt: nods.publishedAt,
+        })
+        .from(nods)
+        .leftJoin(users, eq(nods.senderId, users.id))
+        .where(where)
+        .orderBy(desc(nods.createdAt))
+        .limit(limit)
+        .offset(offset),
+      db.select({ value: count() }).from(nods).where(where),
+    ])
+
+    return {
+      nods: rows,
+      total: totalRow?.value ?? 0,
+      page,
+      totalPages: Math.ceil((totalRow?.value ?? 0) / limit),
+    }
+  })
+
+export const updateNodStatus = createServerFn({ method: 'POST' })
+  .validator(
+    (input: { nodId: string; status: string }) => input,
+  )
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    await db
+      .update(nods)
+      .set({ status: data.status as any, updatedAt: new Date() })
+      .where(eq(nods.id, data.nodId))
+
+    await logAdminAction(userId, 'update_nod_status', 'nod', data.nodId, { status: data.status })
+
+    return { success: true }
+  })

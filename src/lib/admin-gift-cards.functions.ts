@@ -1,0 +1,498 @@
+import { createServerFn } from '@tanstack/react-start'
+import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
+import { requireAdmin } from './auth.functions'
+import { db } from './db'
+import {
+  giftCardProviders,
+  giftCardProviderCountries,
+  giftCardProducts,
+  giftCardTransactions,
+  users,
+} from './db/schema'
+import { encrypt } from './crypto'
+import { logAdminAction } from './admin-audit.functions'
+import { escapeLike } from './utils'
+
+// ── Providers ──
+
+export const getAdminProviders = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    await requireAdmin()
+
+    const rows = await db
+      .select({
+        id: giftCardProviders.id,
+        name: giftCardProviders.name,
+        apiBaseUrl: giftCardProviders.apiBaseUrl,
+        status: giftCardProviders.status,
+        lastHealthCheck: giftCardProviders.lastHealthCheck,
+        totalTransactions: giftCardProviders.totalTransactions,
+        notes: giftCardProviders.notes,
+        createdAt: giftCardProviders.createdAt,
+        productCount:
+          sql<number>`(select count(*) from gift_card_products where provider_id = ${giftCardProviders.id})`.as(
+            'product_count',
+          ),
+        countryCount:
+          sql<number>`(select count(*) from gift_card_provider_countries where provider_id = ${giftCardProviders.id})`.as(
+            'country_count',
+          ),
+      })
+      .from(giftCardProviders)
+      .orderBy(giftCardProviders.name)
+
+    return rows
+  },
+)
+
+export const getAdminProviderDetail = createServerFn({ method: 'GET' })
+  .validator((input: { providerId: string }) => input)
+  .handler(async ({ data }) => {
+    await requireAdmin()
+
+    const [provider] = await db
+      .select({
+        id: giftCardProviders.id,
+        name: giftCardProviders.name,
+        apiBaseUrl: giftCardProviders.apiBaseUrl,
+        status: giftCardProviders.status,
+        lastHealthCheck: giftCardProviders.lastHealthCheck,
+        totalTransactions: giftCardProviders.totalTransactions,
+        notes: giftCardProviders.notes,
+        createdAt: giftCardProviders.createdAt,
+        updatedAt: giftCardProviders.updatedAt,
+      })
+      .from(giftCardProviders)
+      .where(eq(giftCardProviders.id, data.providerId))
+      .limit(1)
+
+    if (!provider) throw new Error('Provider not found')
+
+    const countries = await db
+      .select({
+        id: giftCardProviderCountries.id,
+        countryCode: giftCardProviderCountries.countryCode,
+        currencyCode: giftCardProviderCountries.currencyCode,
+        isActive: giftCardProviderCountries.isActive,
+      })
+      .from(giftCardProviderCountries)
+      .where(eq(giftCardProviderCountries.providerId, data.providerId))
+      .orderBy(giftCardProviderCountries.countryCode)
+
+    return { provider, countries }
+  })
+
+export const upsertAdminProvider = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id?: string
+      name: string
+      apiBaseUrl?: string
+      apiKey?: string
+      status?: string
+      notes?: string
+    }) => input,
+  )
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    const base = {
+      name: data.name,
+      apiBaseUrl: data.apiBaseUrl || null,
+      status: data.status ?? 'active',
+      notes: data.notes || null,
+      updatedAt: new Date(),
+      ...(data.apiKey ? { apiKeyEncrypted: encrypt(data.apiKey) } : {}),
+    }
+
+    if (data.id) {
+      await db
+        .update(giftCardProviders)
+        .set(base)
+        .where(eq(giftCardProviders.id, data.id))
+      await logAdminAction(userId, 'update_gift_card_provider', 'gift_card_provider', data.id)
+      return { id: data.id }
+    }
+
+    const [provider] = await db
+      .insert(giftCardProviders)
+      .values(base)
+      .returning({ id: giftCardProviders.id })
+
+    await logAdminAction(userId, 'create_gift_card_provider', 'gift_card_provider', provider.id)
+    return { id: provider.id }
+  })
+
+export const deleteAdminProvider = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => input)
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    const [txCount] = await db
+      .select({ value: count() })
+      .from(giftCardTransactions)
+      .where(eq(giftCardTransactions.providerId, data.id))
+
+    if ((txCount?.value ?? 0) > 0) {
+      throw new Error(
+        'Cannot delete provider with existing transactions. Deactivate instead.',
+      )
+    }
+
+    await db
+      .delete(giftCardProviders)
+      .where(eq(giftCardProviders.id, data.id))
+
+    await logAdminAction(userId, 'delete_gift_card_provider', 'gift_card_provider', data.id)
+    return { success: true }
+  })
+
+// ── Provider Countries ──
+
+export const upsertProviderCountry = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id?: string
+      providerId: string
+      countryCode: string
+      currencyCode: string
+      isActive?: boolean
+    }) => input,
+  )
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    if (data.id) {
+      await db
+        .update(giftCardProviderCountries)
+        .set({
+          countryCode: data.countryCode,
+          currencyCode: data.currencyCode,
+          isActive: data.isActive ?? true,
+        })
+        .where(eq(giftCardProviderCountries.id, data.id))
+      await logAdminAction(userId, 'update_provider_country', 'gift_card_provider_country', data.id)
+      return { id: data.id }
+    }
+
+    const [row] = await db
+      .insert(giftCardProviderCountries)
+      .values({
+        providerId: data.providerId,
+        countryCode: data.countryCode,
+        currencyCode: data.currencyCode,
+        isActive: data.isActive ?? true,
+      })
+      .returning({ id: giftCardProviderCountries.id })
+
+    await logAdminAction(userId, 'create_provider_country', 'gift_card_provider_country', row.id)
+    return { id: row.id }
+  })
+
+export const deleteProviderCountry = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => input)
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    await db
+      .delete(giftCardProviderCountries)
+      .where(eq(giftCardProviderCountries.id, data.id))
+
+    await logAdminAction(userId, 'delete_provider_country', 'gift_card_provider_country', data.id)
+    return { success: true }
+  })
+
+// ── Products ──
+
+export const getAdminGiftCardProducts = createServerFn({ method: 'GET' })
+  .validator(
+    (input: {
+      page?: number
+      search?: string
+      providerId?: string
+      visibility?: string
+    }) => input,
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin()
+
+    const page = data.page ?? 1
+    const limit = 25
+    const offset = (page - 1) * limit
+
+    const conditions = []
+    if (data.providerId) {
+      conditions.push(eq(giftCardProducts.providerId, data.providerId))
+    }
+    if (data.visibility === 'visible') {
+      conditions.push(eq(giftCardProducts.isVisible, true))
+    } else if (data.visibility === 'hidden') {
+      conditions.push(eq(giftCardProducts.isVisible, false))
+    }
+    if (data.search?.trim()) {
+      const term = `%${escapeLike(data.search.trim())}%`
+      conditions.push(
+        or(
+          ilike(giftCardProducts.name, term),
+          ilike(giftCardProducts.displayName, term),
+          ilike(giftCardProducts.category, term),
+          ilike(giftCardProducts.externalProductId, term),
+        ),
+      )
+    }
+
+    const where = conditions.length > 0 ? and(...conditions) : undefined
+
+    const [rows, [totalRow]] = await Promise.all([
+      db
+        .select({
+          id: giftCardProducts.id,
+          providerId: giftCardProducts.providerId,
+          providerName: giftCardProviders.name,
+          externalProductId: giftCardProducts.externalProductId,
+          name: giftCardProducts.name,
+          displayName: giftCardProducts.displayName,
+          imageUrl: giftCardProducts.imageUrl,
+          category: giftCardProducts.category,
+          countryCode: giftCardProducts.countryCode,
+          currencyCode: giftCardProducts.currencyCode,
+          minValue: giftCardProducts.minValue,
+          maxValue: giftCardProducts.maxValue,
+          fixedValues:
+            sql<number[] | null>`${giftCardProducts.fixedValues}`.as(
+              'fixed_values',
+            ),
+          isVisible: giftCardProducts.isVisible,
+          isFeatured: giftCardProducts.isFeatured,
+          displayOrder: giftCardProducts.displayOrder,
+          lastSyncedAt: giftCardProducts.lastSyncedAt,
+          createdAt: giftCardProducts.createdAt,
+        })
+        .from(giftCardProducts)
+        .leftJoin(
+          giftCardProviders,
+          eq(giftCardProducts.providerId, giftCardProviders.id),
+        )
+        .where(where)
+        .orderBy(giftCardProducts.displayOrder, giftCardProducts.name)
+        .limit(limit)
+        .offset(offset),
+      db
+        .select({ value: count() })
+        .from(giftCardProducts)
+        .where(where),
+    ])
+
+    return {
+      products: rows,
+      total: totalRow?.value ?? 0,
+      page,
+      totalPages: Math.ceil((totalRow?.value ?? 0) / limit),
+    }
+  })
+
+export const upsertAdminGiftCardProduct = createServerFn({ method: 'POST' })
+  .validator(
+    (input: {
+      id?: string
+      providerId: string
+      externalProductId: string
+      name: string
+      displayName?: string
+      description?: string
+      displayDescription?: string
+      imageUrl?: string
+      category?: string
+      countryCode: string
+      currencyCode: string
+      minValue?: string
+      maxValue?: string
+      fixedValues?: number[]
+      isVisible?: boolean
+      isFeatured?: boolean
+      displayOrder?: number
+    }) => input,
+  )
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    const base = {
+      providerId: data.providerId,
+      externalProductId: data.externalProductId,
+      name: data.name,
+      displayName: data.displayName || null,
+      description: data.description || null,
+      displayDescription: data.displayDescription || null,
+      imageUrl: data.imageUrl || null,
+      category: data.category || null,
+      countryCode: data.countryCode,
+      currencyCode: data.currencyCode,
+      minValue: data.minValue || null,
+      maxValue: data.maxValue || null,
+      fixedValues: data.fixedValues ?? null,
+      isVisible: data.isVisible ?? true,
+      isFeatured: data.isFeatured ?? false,
+      displayOrder: data.displayOrder ?? 0,
+      updatedAt: new Date(),
+    }
+
+    if (data.id) {
+      await db
+        .update(giftCardProducts)
+        .set(base)
+        .where(eq(giftCardProducts.id, data.id))
+      await logAdminAction(userId, 'update_gift_card_product', 'gift_card_product', data.id)
+      return { id: data.id }
+    }
+
+    const [product] = await db
+      .insert(giftCardProducts)
+      .values(base)
+      .returning({ id: giftCardProducts.id })
+
+    await logAdminAction(userId, 'create_gift_card_product', 'gift_card_product', product.id)
+    return { id: product.id }
+  })
+
+export const deleteAdminGiftCardProduct = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => input)
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    const [txCount] = await db
+      .select({ value: count() })
+      .from(giftCardTransactions)
+      .where(eq(giftCardTransactions.giftCardProductId, data.id))
+
+    if ((txCount?.value ?? 0) > 0) {
+      throw new Error(
+        'Cannot delete product with existing transactions. Hide it instead.',
+      )
+    }
+
+    await db
+      .delete(giftCardProducts)
+      .where(eq(giftCardProducts.id, data.id))
+
+    await logAdminAction(userId, 'delete_gift_card_product', 'gift_card_product', data.id)
+    return { success: true }
+  })
+
+export const toggleGiftCardProductVisibility = createServerFn({
+  method: 'POST',
+})
+  .validator((input: { id: string; isVisible: boolean }) => input)
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    await db
+      .update(giftCardProducts)
+      .set({ isVisible: data.isVisible, updatedAt: new Date() })
+      .where(eq(giftCardProducts.id, data.id))
+
+    await logAdminAction(userId, 'toggle_gift_card_visibility', 'gift_card_product', data.id, { isVisible: data.isVisible })
+    return { success: true }
+  })
+
+export const toggleGiftCardProductFeatured = createServerFn({
+  method: 'POST',
+})
+  .validator((input: { id: string; isFeatured: boolean }) => input)
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+
+    await db
+      .update(giftCardProducts)
+      .set({ isFeatured: data.isFeatured, updatedAt: new Date() })
+      .where(eq(giftCardProducts.id, data.id))
+
+    await logAdminAction(userId, 'toggle_gift_card_featured', 'gift_card_product', data.id, { isFeatured: data.isFeatured })
+    return { success: true }
+  })
+
+// ── Transactions ──
+
+export const getAdminGiftCardTransactions = createServerFn({ method: 'GET' })
+  .validator(
+    (input: {
+      page?: number
+      status?: string
+      providerId?: string
+      search?: string
+    }) => input,
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin()
+
+    const page = data.page ?? 1
+    const limit = 25
+    const offset = (page - 1) * limit
+
+    const conditions = []
+    if (data.status && data.status !== 'all') {
+      conditions.push(eq(giftCardTransactions.status, data.status as any))
+    }
+    if (data.providerId) {
+      conditions.push(eq(giftCardTransactions.providerId, data.providerId))
+    }
+    if (data.search?.trim()) {
+      const term = `%${escapeLike(data.search.trim())}%`
+      conditions.push(
+        or(
+          ilike(users.name, term),
+          ilike(users.email, term),
+          ilike(giftCardTransactions.externalTxId, term),
+        ),
+      )
+    }
+
+    const where = conditions.length > 0 ? and(...conditions) : undefined
+
+    const [rows, [totalRow]] = await Promise.all([
+      db
+        .select({
+          id: giftCardTransactions.id,
+          buyerId: giftCardTransactions.buyerId,
+          buyerName: users.name,
+          buyerEmail: users.email,
+          giftCardProductId: giftCardTransactions.giftCardProductId,
+          productName: giftCardProducts.name,
+          providerName: giftCardProviders.name,
+          externalTxId: giftCardTransactions.externalTxId,
+          value: giftCardTransactions.value,
+          currencyCode: giftCardTransactions.currencyCode,
+          commissionAmount: giftCardTransactions.commissionAmount,
+          commissionRate: giftCardTransactions.commissionRate,
+          status: giftCardTransactions.status,
+          errorMessage: giftCardTransactions.errorMessage,
+          deliveredAt: giftCardTransactions.deliveredAt,
+          createdAt: giftCardTransactions.createdAt,
+        })
+        .from(giftCardTransactions)
+        .leftJoin(users, eq(giftCardTransactions.buyerId, users.id))
+        .leftJoin(
+          giftCardProducts,
+          eq(giftCardTransactions.giftCardProductId, giftCardProducts.id),
+        )
+        .leftJoin(
+          giftCardProviders,
+          eq(giftCardTransactions.providerId, giftCardProviders.id),
+        )
+        .where(where)
+        .orderBy(desc(giftCardTransactions.createdAt))
+        .limit(limit)
+        .offset(offset),
+      db
+        .select({ value: count() })
+        .from(giftCardTransactions)
+        .leftJoin(users, eq(giftCardTransactions.buyerId, users.id))
+        .where(where),
+    ])
+
+    return {
+      transactions: rows,
+      total: totalRow?.value ?? 0,
+      page,
+      totalPages: Math.ceil((totalRow?.value ?? 0) / limit),
+    }
+  })
