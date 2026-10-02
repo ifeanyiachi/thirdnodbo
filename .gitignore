@@ -1,8 +1,23 @@
-node_modules
-dist
-.output
-.vinxi
-.vercel
+node_modules/
+dist/
+.output/
+.vinxi/
+.vercel/
+.playwright-mcp/
+coverage/
+.turbo/
+
+# Local environment and tool output
 .env
-.env.local
+.env.*
+!.env.example
 *.local
+*.log
+
+# Local-only documentation and generated screenshots
+*.md
+/*.png
+
+# OS files
+.DS_Store
+Thumbs.db
