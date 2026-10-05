@@ -16,6 +16,7 @@ import {
   LogOut,
   PackageCheck,
   Gift,
+  Sparkles,
   Heart,
   Wallet,
   TicketPercent,
@@ -73,6 +74,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { label: 'Products', to: '/shop/products', icon: ShoppingBag },
       { label: 'Categories', to: '/shop/categories', icon: Tag },
+      { label: 'Gift suggestions', to: '/shop/gift-suggestions', icon: Sparkles },
       { label: 'Vendors', to: '/shop/vendors', icon: Truck },
       { label: 'Shipping', to: '/shop/shipping', icon: MapPin },
     ],

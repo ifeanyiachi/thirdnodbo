@@ -11,6 +11,7 @@ import { NodSwatchesSection } from '@/components/admin/content/nod-swatches-sect
 import { FontsSection } from '@/components/admin/content/fonts-section'
 import { SuccessHeadingsSection } from '@/components/admin/content/success-headings-section'
 import { DefaultDesignSection } from '@/components/admin/content/default-design-section'
+import { GroupCoverSection } from '@/components/admin/content/group-cover-section'
 
 export const Route = createFileRoute('/_admin/content')({
   loader: async () => {
@@ -25,7 +26,7 @@ export const Route = createFileRoute('/_admin/content')({
 })
 
 function ContentPage() {
-  const { assets, swatches, fonts, successHeadings, defaultDesign } = Route.useLoaderData()
+  const { assets, coverDesigns, swatches, fonts, successHeadings, defaultDesign } = Route.useLoaderData()
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
@@ -44,6 +45,10 @@ function ContentPage() {
             <TabsTrigger value="backgrounds">
               Backgrounds
               <CountBadge count={assets.length} />
+            </TabsTrigger>
+            <TabsTrigger value="covers">
+              Group covers
+              <CountBadge count={coverDesigns.length} />
             </TabsTrigger>
             <TabsTrigger value="nods">
               Nods
@@ -68,6 +73,10 @@ function ContentPage() {
               defaultType="abstract"
               emptyLabel="No backgrounds yet"
             />
+          </TabsContent>
+
+          <TabsContent value="covers">
+            <GroupCoverSection items={coverDesigns} />
           </TabsContent>
 
           <TabsContent value="nods">

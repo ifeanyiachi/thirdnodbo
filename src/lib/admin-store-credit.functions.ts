@@ -1,10 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
+import { Pool } from '@neondatabase/serverless'
+import { drizzle } from 'drizzle-orm/neon-serverless'
 import { eq, and, isNull, inArray, asc, desc, sql, gt, lt, isNotNull, between } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
+import { env } from './env'
 import {
+  adminActionLogs,
   products,
   productImages,
   productCategories,
@@ -15,6 +19,15 @@ import {
   giftLinks,
   users,
 } from './db/schema'
+
+function creditCents(value: string) {
+  const [whole, fraction = ''] = value.split('.')
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))
+}
+
+function formatCreditCents(value: bigint) {
+  return `${value / 100n}.${String(value % 100n).padStart(2, '0')}`
+}
 
 async function getCreditsCategory() {
   const [cat] = await db
@@ -289,6 +302,103 @@ export const updateStoreCreditSettings = createServerFn({ method: 'POST' })
     )
 
     return { success: true }
+  })
+
+const grantCreditSchema = z.object({
+  userId: z.uuid(),
+  requestId: z.uuid(),
+  amount: z.string().regex(/^\d+(?:\.\d{1,2})?$/, 'Enter a valid amount with up to two decimal places')
+    .refine((amount) => creditCents(amount) > 0n, 'Amount must be greater than zero'),
+  reason: z.string().trim().min(1).max(500),
+})
+
+export const adminGrantCredit = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => grantCreditSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { userId: adminId } = await requireAdmin('admin')
+    const pool = new Pool({ connectionString: env.DATABASE_URL })
+
+    try {
+      const transactionalDb = drizzle(pool)
+      return await transactionalDb.transaction(async (tx) => {
+        const [target] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.id, data.userId), isNull(users.deletedAt)))
+          .limit(1)
+        if (!target) throw new Error('User not found')
+
+        const [setting] = await tx
+          .select({ value: platformSettings.value })
+          .from(platformSettings)
+          .where(eq(platformSettings.key, 'store_credit_max_balance'))
+          .limit(1)
+        const maxBalance = (setting?.value as { amount?: number } | undefined)?.amount ?? 500_000
+
+        await tx.insert(storeCreditWallets)
+          .values({ userId: data.userId })
+          .onConflictDoNothing()
+
+        const [wallet] = await tx
+          .select({ id: storeCreditWallets.id, balance: storeCreditWallets.balance })
+          .from(storeCreditWallets)
+          .where(eq(storeCreditWallets.userId, data.userId))
+          .for('update')
+          .limit(1)
+        if (!wallet) throw new Error('Could not load the user wallet')
+
+        const [existing] = await tx
+          .select({ id: storeCreditTransactions.id })
+          .from(storeCreditTransactions)
+          .where(and(
+            eq(storeCreditTransactions.walletId, wallet.id),
+            eq(storeCreditTransactions.referenceType, 'admin_grant'),
+            eq(storeCreditTransactions.referenceId, data.requestId),
+            eq(storeCreditTransactions.type, 'admin_adjustment'),
+          ))
+          .limit(1)
+        if (existing) return { balance: wallet.balance, transactionId: existing.id }
+
+        const newBalance = creditCents(wallet.balance) + creditCents(data.amount)
+        if (newBalance > creditCents(String(maxBalance))) {
+          throw new Error(`Would exceed maximum wallet balance of ₦${maxBalance.toLocaleString()}`)
+        }
+
+        const balance = formatCreditCents(newBalance)
+        const amount = formatCreditCents(creditCents(data.amount))
+        const expiresAt = new Date()
+        expiresAt.setFullYear(expiresAt.getFullYear() + 1)
+
+        await tx.update(storeCreditWallets)
+          .set({ balance, updatedAt: new Date() })
+          .where(eq(storeCreditWallets.id, wallet.id))
+
+        const [transaction] = await tx.insert(storeCreditTransactions)
+          .values({
+            walletId: wallet.id,
+            type: 'admin_adjustment',
+            amount,
+            balanceAfter: balance,
+            referenceType: 'admin_grant',
+            referenceId: data.requestId,
+            description: data.reason,
+            expiresAt,
+          })
+          .returning({ id: storeCreditTransactions.id })
+
+        await tx.insert(adminActionLogs).values({
+          adminId,
+          action: 'grant_store_credit',
+          targetType: 'user',
+          targetId: data.userId,
+          details: { amount, reason: data.reason, walletId: wallet.id, transactionId: transaction!.id },
+        })
+
+        return { balance, transactionId: transaction!.id }
+      })
+    } finally {
+      await pool.end()
+    }
   })
 
 const adjustCreditSchema = z.object({

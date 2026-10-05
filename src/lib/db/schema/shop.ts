@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import {
   pgTable,
   uuid,
@@ -7,6 +8,8 @@ import {
   integer,
   decimal,
   timestamp,
+  date,
+  primaryKey,
   jsonb,
   index,
   unique,
@@ -174,5 +177,43 @@ export const inventoryStockHistory = pgTable(
     index('idx_stock_history_product').on(t.productId),
     index('idx_stock_history_variant').on(t.variantId),
     index('idx_stock_history_created').on(t.createdAt),
+  ],
+)
+
+// Admin-chosen gifts for the composer's Send row (nod creator Phase 7).
+// Matching lives in src/lib/send-row-gifts.ts (main repo; copied to admin).
+export const giftSuggestionRules = pgTable(
+  'gift_suggestion_rules',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: varchar({ length: 120 }).notNull(),
+    /** An OCCASIONS key (src/lib/occasions.ts in the main repo). */
+    occasion: varchar({ length: 32 }),
+    /** Lowercase words or phrases matched against the message. */
+    keywords: text().array().default(sql`'{}'::text[]`).notNull(),
+    startsOn: date('starts_on'),
+    endsOn: date('ends_on'),
+    priority: integer().default(0).notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdAt: timestamp('created_at').defaultNow(),
+    updatedAt: timestamp('updated_at').defaultNow(),
+  },
+  (t) => [index('idx_gift_suggestion_rules_active').on(t.isActive)],
+)
+
+export const giftSuggestionRuleProducts = pgTable(
+  'gift_suggestion_rule_products',
+  {
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => giftSuggestionRules.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    position: integer().default(0).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: 'gift_suggestion_rule_products_pk', columns: [t.ruleId, t.productId] }),
+    index('idx_gift_suggestion_rule_products_product').on(t.productId),
   ],
 )

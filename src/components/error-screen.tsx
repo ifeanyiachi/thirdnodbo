@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
+import { useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { RotateCcw, ArrowLeft, Home, LogIn, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -55,8 +55,10 @@ const ERROR_CONFIG = {
   },
 } as const
 
-export function ErrorScreen({ error, reset }: { error: Error; reset?: () => void }) {
+export function ErrorScreen({ error: thrown, reset }: Pick<ErrorComponentProps, 'error' | 'reset'>) {
   const router = useRouter()
+  // Routes can throw anything; the screen reads message/stack off an Error.
+  const error = thrown instanceof Error ? thrown : new Error(typeof thrown === 'string' ? thrown : 'Unknown error')
   const [showDetails, setShowDetails] = useState(false)
 
   const msg = error?.message ?? ''
