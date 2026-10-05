@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import {
   Search,
   Shield,
@@ -13,6 +13,7 @@ import {
   Calendar,
   FileText,
   AlertTriangle,
+  Wallet,
 } from 'lucide-react'
 import {
   getAdminUsers,
@@ -20,7 +21,9 @@ import {
   updateUserStatus,
   updateUserAdminRole,
 } from '@/lib/admin-users.functions'
-import { cn } from '@/lib/utils'
+import { adminGrantCredit, getAdminUserWallet } from '@/lib/admin-store-credit.functions'
+import { Route as AdminRoute } from '@/routes/_admin'
+import { cn, formatPrice } from '@/lib/utils'
 
 export const Route = createFileRoute('/_admin/users')({
   loader: () => getAdminUsers({ data: {} }),
@@ -32,6 +35,7 @@ type UserDetail = NonNullable<Awaited<ReturnType<typeof getAdminUser>>>
 
 function AdminUsersPage() {
   const initialData = Route.useLoaderData()
+  const { user: adminUser } = AdminRoute.useRouteContext()
 
   const [usersList, setUsersList] = useState<UserRowData[]>(initialData.items)
   const [total, setTotal] = useState(initialData.total)
@@ -194,6 +198,7 @@ function AdminUsersPage() {
                   detail={userDetail}
                   onStatusChange={handleStatusChange}
                   onRoleChange={handleRoleChange}
+                  canGrantCredit={adminUser.adminRole === 'admin' || adminUser.adminRole === 'super_admin'}
                 />
               )}
             </div>
@@ -297,10 +302,12 @@ function UserDetailPanel({
   detail,
   onStatusChange,
   onRoleChange,
+  canGrantCredit,
 }: {
   detail: UserDetail
   onStatusChange: (userId: string, status: 'active' | 'suspended' | 'banned') => void
   onRoleChange: (userId: string, role: 'super_admin' | 'admin' | 'support_agent' | null) => void
+  canGrantCredit: boolean
 }) {
   const { user, recentNods, flagCount } = detail
 
@@ -389,7 +396,135 @@ function UserDetailPanel({
           )}
         </div>
       </div>
+      <StoreCreditPanel
+        userId={user.id}
+        userLabel={`${user.displayName || user.name} (${user.email})`}
+        canGrant={canGrantCredit && !user.deletedAt}
+      />
     </div>
+  )
+}
+
+function StoreCreditPanel({
+  userId,
+  userLabel,
+  canGrant,
+}: {
+  userId: string
+  userLabel: string
+  canGrant: boolean
+}) {
+  const [balance, setBalance] = useState<string | null>(null)
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const requestId = useRef<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setBalance(null)
+    getAdminUserWallet({ data: userId })
+      .then((wallet) => { if (active) setBalance(wallet?.balance ?? '0.00') })
+      .catch(() => { if (active) setError('Could not load the wallet balance.') })
+    return () => { active = false }
+  }, [userId])
+
+  const editForm = () => {
+    setConfirming(false)
+    setError('')
+    setSuccess('')
+    requestId.current = null
+  }
+
+  const handleGrant = async () => {
+    setPending(true)
+    setError('')
+    requestId.current ??= crypto.randomUUID()
+    try {
+      const result = await adminGrantCredit({
+        data: { userId, requestId: requestId.current, amount, reason },
+      })
+      setBalance(result.balance)
+      setSuccess(`${formatPrice(amount, 'NGN')} added to ${userLabel}.`)
+      setAmount('')
+      setReason('')
+      setConfirming(false)
+      requestId.current = null
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not add store credit.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <section className="mt-6 border-t border-border pt-5">
+      <div className="flex items-center gap-2">
+        <Wallet className="size-4 text-muted-foreground" />
+        <h3 className="text-sm font-semibold text-foreground">Store credit</h3>
+        <span className="ml-auto text-sm font-semibold tabular-nums text-foreground">
+          {balance === null ? 'Loading...' : formatPrice(balance, 'NGN')}
+        </span>
+      </div>
+
+      {canGrant && (
+        <form
+          className="mt-4 max-w-xl"
+          onSubmit={(event) => { event.preventDefault(); setConfirming(true); setError(''); setSuccess('') }}
+        >
+          <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+            <label className="text-xs font-medium text-muted-foreground">
+              Amount (NGN)
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                value={amount}
+                onChange={(event) => { setAmount(event.target.value); editForm() }}
+                placeholder="0.00"
+                className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              />
+            </label>
+            <label className="text-xs font-medium text-muted-foreground">
+              Reason
+              <input
+                type="text"
+                required
+                maxLength={500}
+                value={reason}
+                onChange={(event) => { setReason(event.target.value); editForm() }}
+                placeholder="Why is this credit being added?"
+                className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+              />
+            </label>
+          </div>
+
+          {confirming ? (
+            <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+              <p>Confirm adding {formatPrice(amount, 'NGN')} to {userLabel} for “{reason.trim()}”.</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={handleGrant} disabled={pending} className="rounded-md bg-foreground px-3 py-1.5 font-medium text-background disabled:opacity-50">
+                  {pending ? 'Adding...' : 'Confirm credit'}
+                </button>
+                <button type="button" onClick={() => setConfirming(false)} disabled={pending} className="rounded-md border border-border px-3 py-1.5 text-foreground disabled:opacity-50">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="submit" className="mt-3 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+              Add store credit
+            </button>
+          )}
+          {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
+          {success && <p role="status" className="mt-2 text-xs text-green-700">{success}</p>}
+        </form>
+      )}
+    </section>
   )
 }
 

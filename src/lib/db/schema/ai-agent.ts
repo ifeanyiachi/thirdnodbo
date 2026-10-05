@@ -32,6 +32,8 @@ export const aiAgentSettings = pgTable('ai_agent_settings', {
   // Signed-out visitors, counted per IP (only used where guests are allowed).
   guestMessageLimit: integer('guest_message_limit'),
   guestLimitPeriod: varchar('guest_limit_period', { length: 20 }),
+  // AI picks in the nod composer's Send row (see send-row-gifts.ts).
+  giftSuggestionsEnabled: boolean('gift_suggestions_enabled').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 })

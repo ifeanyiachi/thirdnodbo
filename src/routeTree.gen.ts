@@ -9,117 +9,53 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as AdminRouteImport } from './routes/_admin'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdminWishlistsRouteImport } from './routes/_admin/wishlists'
-import { Route as AdminUsersRouteImport } from './routes/_admin/users'
-import { Route as AdminStoreCreditRouteImport } from './routes/_admin/store-credit'
-import { Route as AdminSettingsRouteImport } from './routes/_admin/settings'
-import { Route as AdminOrdersRouteImport } from './routes/_admin/orders'
-import { Route as AdminNodsRouteImport } from './routes/_admin/nods'
-import { Route as AdminModerationRouteImport } from './routes/_admin/moderation'
-import { Route as AdminGiftCardsRouteImport } from './routes/_admin/gift-cards'
-import { Route as AdminDiscountsRouteImport } from './routes/_admin/discounts'
-import { Route as AdminDeliveriesRouteImport } from './routes/_admin/deliveries'
-import { Route as AdminDashboardRouteImport } from './routes/_admin/dashboard'
-import { Route as AdminCronRouteImport } from './routes/_admin/cron'
-import { Route as AdminContentRouteImport } from './routes/_admin/content'
-import { Route as AdminAuditRouteImport } from './routes/_admin/audit'
-import { Route as AdminAnalyticsRouteImport } from './routes/_admin/analytics'
+import { Route as AdminRouteImport } from './routes/_admin'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminAiAgentRouteImport } from './routes/_admin/ai-agent'
-import { Route as AdminWorkspacesIndexRouteImport } from './routes/_admin/workspaces.index'
-import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as AdminWorkspacesWorkspaceIdRouteImport } from './routes/_admin/workspaces.$workspaceId'
-import { Route as AdminShopShippingRouteImport } from './routes/_admin/shop/shipping'
+import { Route as AdminAnalyticsRouteImport } from './routes/_admin/analytics'
+import { Route as AdminAuditRouteImport } from './routes/_admin/audit'
+import { Route as AdminContentRouteImport } from './routes/_admin/content'
+import { Route as AdminCronRouteImport } from './routes/_admin/cron'
+import { Route as AdminDashboardRouteImport } from './routes/_admin/dashboard'
+import { Route as AdminDeliveriesRouteImport } from './routes/_admin/deliveries'
+import { Route as AdminDiscountsRouteImport } from './routes/_admin/discounts'
+import { Route as AdminGiftCardsRouteImport } from './routes/_admin/gift-cards'
+import { Route as AdminModerationRouteImport } from './routes/_admin/moderation'
+import { Route as AdminNodsRouteImport } from './routes/_admin/nods'
+import { Route as AdminOrdersRouteImport } from './routes/_admin/orders'
+import { Route as AdminSettingsRouteImport } from './routes/_admin/settings'
+import { Route as AdminStoreCreditRouteImport } from './routes/_admin/store-credit'
+import { Route as AdminUsersRouteImport } from './routes/_admin/users'
+import { Route as AdminWishlistsRouteImport } from './routes/_admin/wishlists'
 import { Route as AdminShopCategoriesRouteImport } from './routes/_admin/shop/categories'
-import { Route as AdminShopVendorsIndexRouteImport } from './routes/_admin/shop/vendors.index'
+import { Route as AdminShopGiftSuggestionsRouteImport } from './routes/_admin/shop/gift-suggestions'
+import { Route as AdminShopShippingRouteImport } from './routes/_admin/shop/shipping'
+import { Route as AdminWorkspacesIndexRouteImport } from './routes/_admin/workspaces.index'
+import { Route as AdminWorkspacesWorkspaceIdRouteImport } from './routes/_admin/workspaces.$workspaceId'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AdminShopProductsIndexRouteImport } from './routes/_admin/shop/products.index'
-import { Route as AdminShopVendorsVendorIdRouteImport } from './routes/_admin/shop/vendors.$vendorId'
 import { Route as AdminShopProductsProductIdRouteImport } from './routes/_admin/shop/products.$productId'
+import { Route as AdminShopVendorsIndexRouteImport } from './routes/_admin/shop/vendors.index'
+import { Route as AdminShopVendorsVendorIdRouteImport } from './routes/_admin/shop/vendors.$vendorId'
 
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
   id: '/_admin',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminWishlistsRoute = AdminWishlistsRouteImport.update({
-  id: '/wishlists',
-  path: '/wishlists',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminUsersRoute = AdminUsersRouteImport.update({
-  id: '/users',
-  path: '/users',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminStoreCreditRoute = AdminStoreCreditRouteImport.update({
-  id: '/store-credit',
-  path: '/store-credit',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminSettingsRoute = AdminSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminOrdersRoute = AdminOrdersRouteImport.update({
-  id: '/orders',
-  path: '/orders',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminNodsRoute = AdminNodsRouteImport.update({
-  id: '/nods',
-  path: '/nods',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminModerationRoute = AdminModerationRouteImport.update({
-  id: '/moderation',
-  path: '/moderation',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminGiftCardsRoute = AdminGiftCardsRouteImport.update({
-  id: '/gift-cards',
-  path: '/gift-cards',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminDiscountsRoute = AdminDiscountsRouteImport.update({
-  id: '/discounts',
-  path: '/discounts',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminDeliveriesRoute = AdminDeliveriesRouteImport.update({
-  id: '/deliveries',
-  path: '/deliveries',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminDashboardRoute = AdminDashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminCronRoute = AdminCronRouteImport.update({
-  id: '/cron',
-  path: '/cron',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminContentRoute = AdminContentRouteImport.update({
-  id: '/content',
-  path: '/content',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminAuditRoute = AdminAuditRouteImport.update({
-  id: '/audit',
-  path: '/audit',
+const AdminAiAgentRoute = AdminAiAgentRouteImport.update({
+  id: '/ai-agent',
+  path: '/ai-agent',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
@@ -127,30 +63,74 @@ const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminAiAgentRoute = AdminAiAgentRouteImport.update({
-  id: '/ai-agent',
-  path: '/ai-agent',
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminWorkspacesIndexRoute = AdminWorkspacesIndexRouteImport.update({
-  id: '/workspaces/',
-  path: '/workspaces/',
+const AdminContentRoute = AdminContentRouteImport.update({
+  id: '/content',
+  path: '/content',
   getParentRoute: () => AdminRoute,
 } as any)
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: '/api/auth/$',
-  path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
+const AdminCronRoute = AdminCronRouteImport.update({
+  id: '/cron',
+  path: '/cron',
+  getParentRoute: () => AdminRoute,
 } as any)
-const AdminWorkspacesWorkspaceIdRoute =
-  AdminWorkspacesWorkspaceIdRouteImport.update({
-    id: '/workspaces/$workspaceId',
-    path: '/workspaces/$workspaceId',
-    getParentRoute: () => AdminRoute,
-  } as any)
-const AdminShopShippingRoute = AdminShopShippingRouteImport.update({
-  id: '/shop/shipping',
-  path: '/shop/shipping',
+const AdminDashboardRoute = AdminDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDeliveriesRoute = AdminDeliveriesRouteImport.update({
+  id: '/deliveries',
+  path: '/deliveries',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDiscountsRoute = AdminDiscountsRouteImport.update({
+  id: '/discounts',
+  path: '/discounts',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminGiftCardsRoute = AdminGiftCardsRouteImport.update({
+  id: '/gift-cards',
+  path: '/gift-cards',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminModerationRoute = AdminModerationRouteImport.update({
+  id: '/moderation',
+  path: '/moderation',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminNodsRoute = AdminNodsRouteImport.update({
+  id: '/nods',
+  path: '/nods',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminOrdersRoute = AdminOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminStoreCreditRoute = AdminStoreCreditRouteImport.update({
+  id: '/store-credit',
+  path: '/store-credit',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminWishlistsRoute = AdminWishlistsRouteImport.update({
+  id: '/wishlists',
+  path: '/wishlists',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminShopCategoriesRoute = AdminShopCategoriesRouteImport.update({
@@ -158,26 +138,53 @@ const AdminShopCategoriesRoute = AdminShopCategoriesRouteImport.update({
   path: '/shop/categories',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminShopVendorsIndexRoute = AdminShopVendorsIndexRouteImport.update({
-  id: '/shop/vendors/',
-  path: '/shop/vendors/',
+const AdminShopGiftSuggestionsRoute =
+  AdminShopGiftSuggestionsRouteImport.update({
+    id: '/shop/gift-suggestions',
+    path: '/shop/gift-suggestions',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminShopShippingRoute = AdminShopShippingRouteImport.update({
+  id: '/shop/shipping',
+  path: '/shop/shipping',
   getParentRoute: () => AdminRoute,
+} as any)
+const AdminWorkspacesIndexRoute = AdminWorkspacesIndexRouteImport.update({
+  id: '/workspaces/',
+  path: '/workspaces/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminWorkspacesWorkspaceIdRoute =
+  AdminWorkspacesWorkspaceIdRouteImport.update({
+    id: '/workspaces/$workspaceId',
+    path: '/workspaces/$workspaceId',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AdminShopProductsIndexRoute = AdminShopProductsIndexRouteImport.update({
   id: '/shop/products/',
   path: '/shop/products/',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminShopVendorsVendorIdRoute =
-  AdminShopVendorsVendorIdRouteImport.update({
-    id: '/shop/vendors/$vendorId',
-    path: '/shop/vendors/$vendorId',
-    getParentRoute: () => AdminRoute,
-  } as any)
 const AdminShopProductsProductIdRoute =
   AdminShopProductsProductIdRouteImport.update({
     id: '/shop/products/$productId',
     path: '/shop/products/$productId',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminShopVendorsIndexRoute = AdminShopVendorsIndexRouteImport.update({
+  id: '/shop/vendors/',
+  path: '/shop/vendors/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminShopVendorsVendorIdRoute =
+  AdminShopVendorsVendorIdRouteImport.update({
+    id: '/shop/vendors/$vendorId',
+    path: '/shop/vendors/$vendorId',
     getParentRoute: () => AdminRoute,
   } as any)
 
@@ -201,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/users': typeof AdminUsersRoute
   '/wishlists': typeof AdminWishlistsRoute
   '/shop/categories': typeof AdminShopCategoriesRoute
+  '/shop/gift-suggestions': typeof AdminShopGiftSuggestionsRoute
   '/shop/shipping': typeof AdminShopShippingRoute
   '/workspaces/$workspaceId': typeof AdminWorkspacesWorkspaceIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -230,6 +238,7 @@ export interface FileRoutesByTo {
   '/users': typeof AdminUsersRoute
   '/wishlists': typeof AdminWishlistsRoute
   '/shop/categories': typeof AdminShopCategoriesRoute
+  '/shop/gift-suggestions': typeof AdminShopGiftSuggestionsRoute
   '/shop/shipping': typeof AdminShopShippingRoute
   '/workspaces/$workspaceId': typeof AdminWorkspacesWorkspaceIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -261,6 +270,7 @@ export interface FileRoutesById {
   '/_admin/users': typeof AdminUsersRoute
   '/_admin/wishlists': typeof AdminWishlistsRoute
   '/_admin/shop/categories': typeof AdminShopCategoriesRoute
+  '/_admin/shop/gift-suggestions': typeof AdminShopGiftSuggestionsRoute
   '/_admin/shop/shipping': typeof AdminShopShippingRoute
   '/_admin/workspaces/$workspaceId': typeof AdminWorkspacesWorkspaceIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -292,6 +302,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/wishlists'
     | '/shop/categories'
+    | '/shop/gift-suggestions'
     | '/shop/shipping'
     | '/workspaces/$workspaceId'
     | '/api/auth/$'
@@ -321,6 +332,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/wishlists'
     | '/shop/categories'
+    | '/shop/gift-suggestions'
     | '/shop/shipping'
     | '/workspaces/$workspaceId'
     | '/api/auth/$'
@@ -351,6 +363,7 @@ export interface FileRouteTypes {
     | '/_admin/users'
     | '/_admin/wishlists'
     | '/_admin/shop/categories'
+    | '/_admin/shop/gift-suggestions'
     | '/_admin/shop/shipping'
     | '/_admin/workspaces/$workspaceId'
     | '/api/auth/$'
@@ -370,11 +383,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_admin': {
@@ -384,109 +397,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_admin/wishlists': {
-      id: '/_admin/wishlists'
-      path: '/wishlists'
-      fullPath: '/wishlists'
-      preLoaderRoute: typeof AdminWishlistsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/users': {
-      id: '/_admin/users'
-      path: '/users'
-      fullPath: '/users'
-      preLoaderRoute: typeof AdminUsersRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/store-credit': {
-      id: '/_admin/store-credit'
-      path: '/store-credit'
-      fullPath: '/store-credit'
-      preLoaderRoute: typeof AdminStoreCreditRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/settings': {
-      id: '/_admin/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof AdminSettingsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/orders': {
-      id: '/_admin/orders'
-      path: '/orders'
-      fullPath: '/orders'
-      preLoaderRoute: typeof AdminOrdersRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/nods': {
-      id: '/_admin/nods'
-      path: '/nods'
-      fullPath: '/nods'
-      preLoaderRoute: typeof AdminNodsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/moderation': {
-      id: '/_admin/moderation'
-      path: '/moderation'
-      fullPath: '/moderation'
-      preLoaderRoute: typeof AdminModerationRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/gift-cards': {
-      id: '/_admin/gift-cards'
-      path: '/gift-cards'
-      fullPath: '/gift-cards'
-      preLoaderRoute: typeof AdminGiftCardsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/discounts': {
-      id: '/_admin/discounts'
-      path: '/discounts'
-      fullPath: '/discounts'
-      preLoaderRoute: typeof AdminDiscountsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/deliveries': {
-      id: '/_admin/deliveries'
-      path: '/deliveries'
-      fullPath: '/deliveries'
-      preLoaderRoute: typeof AdminDeliveriesRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/dashboard': {
-      id: '/_admin/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof AdminDashboardRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/cron': {
-      id: '/_admin/cron'
-      path: '/cron'
-      fullPath: '/cron'
-      preLoaderRoute: typeof AdminCronRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/content': {
-      id: '/_admin/content'
-      path: '/content'
-      fullPath: '/content'
-      preLoaderRoute: typeof AdminContentRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/_admin/audit': {
-      id: '/_admin/audit'
-      path: '/audit'
-      fullPath: '/audit'
-      preLoaderRoute: typeof AdminAuditRouteImport
+    '/_admin/ai-agent': {
+      id: '/_admin/ai-agent'
+      path: '/ai-agent'
+      fullPath: '/ai-agent'
+      preLoaderRoute: typeof AdminAiAgentRouteImport
       parentRoute: typeof AdminRoute
     }
     '/_admin/analytics': {
@@ -496,39 +418,102 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAnalyticsRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/_admin/ai-agent': {
-      id: '/_admin/ai-agent'
-      path: '/ai-agent'
-      fullPath: '/ai-agent'
-      preLoaderRoute: typeof AdminAiAgentRouteImport
+    '/_admin/audit': {
+      id: '/_admin/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AdminAuditRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/_admin/workspaces/': {
-      id: '/_admin/workspaces/'
-      path: '/workspaces'
-      fullPath: '/workspaces/'
-      preLoaderRoute: typeof AdminWorkspacesIndexRouteImport
+    '/_admin/content': {
+      id: '/_admin/content'
+      path: '/content'
+      fullPath: '/content'
+      preLoaderRoute: typeof AdminContentRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/api/auth/$': {
-      id: '/api/auth/$'
-      path: '/api/auth/$'
-      fullPath: '/api/auth/$'
-      preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_admin/workspaces/$workspaceId': {
-      id: '/_admin/workspaces/$workspaceId'
-      path: '/workspaces/$workspaceId'
-      fullPath: '/workspaces/$workspaceId'
-      preLoaderRoute: typeof AdminWorkspacesWorkspaceIdRouteImport
+    '/_admin/cron': {
+      id: '/_admin/cron'
+      path: '/cron'
+      fullPath: '/cron'
+      preLoaderRoute: typeof AdminCronRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/_admin/shop/shipping': {
-      id: '/_admin/shop/shipping'
-      path: '/shop/shipping'
-      fullPath: '/shop/shipping'
-      preLoaderRoute: typeof AdminShopShippingRouteImport
+    '/_admin/dashboard': {
+      id: '/_admin/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AdminDashboardRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/deliveries': {
+      id: '/_admin/deliveries'
+      path: '/deliveries'
+      fullPath: '/deliveries'
+      preLoaderRoute: typeof AdminDeliveriesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/discounts': {
+      id: '/_admin/discounts'
+      path: '/discounts'
+      fullPath: '/discounts'
+      preLoaderRoute: typeof AdminDiscountsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/gift-cards': {
+      id: '/_admin/gift-cards'
+      path: '/gift-cards'
+      fullPath: '/gift-cards'
+      preLoaderRoute: typeof AdminGiftCardsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/moderation': {
+      id: '/_admin/moderation'
+      path: '/moderation'
+      fullPath: '/moderation'
+      preLoaderRoute: typeof AdminModerationRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/nods': {
+      id: '/_admin/nods'
+      path: '/nods'
+      fullPath: '/nods'
+      preLoaderRoute: typeof AdminNodsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/orders': {
+      id: '/_admin/orders'
+      path: '/orders'
+      fullPath: '/orders'
+      preLoaderRoute: typeof AdminOrdersRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/settings': {
+      id: '/_admin/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/store-credit': {
+      id: '/_admin/store-credit'
+      path: '/store-credit'
+      fullPath: '/store-credit'
+      preLoaderRoute: typeof AdminStoreCreditRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/users': {
+      id: '/_admin/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/wishlists': {
+      id: '/_admin/wishlists'
+      path: '/wishlists'
+      fullPath: '/wishlists'
+      preLoaderRoute: typeof AdminWishlistsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/_admin/shop/categories': {
@@ -538,12 +523,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminShopCategoriesRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/_admin/shop/vendors/': {
-      id: '/_admin/shop/vendors/'
-      path: '/shop/vendors'
-      fullPath: '/shop/vendors/'
-      preLoaderRoute: typeof AdminShopVendorsIndexRouteImport
+    '/_admin/shop/gift-suggestions': {
+      id: '/_admin/shop/gift-suggestions'
+      path: '/shop/gift-suggestions'
+      fullPath: '/shop/gift-suggestions'
+      preLoaderRoute: typeof AdminShopGiftSuggestionsRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/_admin/shop/shipping': {
+      id: '/_admin/shop/shipping'
+      path: '/shop/shipping'
+      fullPath: '/shop/shipping'
+      preLoaderRoute: typeof AdminShopShippingRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/workspaces/': {
+      id: '/_admin/workspaces/'
+      path: '/workspaces'
+      fullPath: '/workspaces/'
+      preLoaderRoute: typeof AdminWorkspacesIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/workspaces/$workspaceId': {
+      id: '/_admin/workspaces/$workspaceId'
+      path: '/workspaces/$workspaceId'
+      fullPath: '/workspaces/$workspaceId'
+      preLoaderRoute: typeof AdminWorkspacesWorkspaceIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_admin/shop/products/': {
       id: '/_admin/shop/products/'
@@ -552,18 +565,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminShopProductsIndexRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/_admin/shop/vendors/$vendorId': {
-      id: '/_admin/shop/vendors/$vendorId'
-      path: '/shop/vendors/$vendorId'
-      fullPath: '/shop/vendors/$vendorId'
-      preLoaderRoute: typeof AdminShopVendorsVendorIdRouteImport
-      parentRoute: typeof AdminRoute
-    }
     '/_admin/shop/products/$productId': {
       id: '/_admin/shop/products/$productId'
       path: '/shop/products/$productId'
       fullPath: '/shop/products/$productId'
       preLoaderRoute: typeof AdminShopProductsProductIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/shop/vendors/': {
+      id: '/_admin/shop/vendors/'
+      path: '/shop/vendors'
+      fullPath: '/shop/vendors/'
+      preLoaderRoute: typeof AdminShopVendorsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/_admin/shop/vendors/$vendorId': {
+      id: '/_admin/shop/vendors/$vendorId'
+      path: '/shop/vendors/$vendorId'
+      fullPath: '/shop/vendors/$vendorId'
+      preLoaderRoute: typeof AdminShopVendorsVendorIdRouteImport
       parentRoute: typeof AdminRoute
     }
   }
@@ -587,6 +607,7 @@ interface AdminRouteChildren {
   AdminUsersRoute: typeof AdminUsersRoute
   AdminWishlistsRoute: typeof AdminWishlistsRoute
   AdminShopCategoriesRoute: typeof AdminShopCategoriesRoute
+  AdminShopGiftSuggestionsRoute: typeof AdminShopGiftSuggestionsRoute
   AdminShopShippingRoute: typeof AdminShopShippingRoute
   AdminWorkspacesWorkspaceIdRoute: typeof AdminWorkspacesWorkspaceIdRoute
   AdminWorkspacesIndexRoute: typeof AdminWorkspacesIndexRoute
@@ -614,6 +635,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminUsersRoute: AdminUsersRoute,
   AdminWishlistsRoute: AdminWishlistsRoute,
   AdminShopCategoriesRoute: AdminShopCategoriesRoute,
+  AdminShopGiftSuggestionsRoute: AdminShopGiftSuggestionsRoute,
   AdminShopShippingRoute: AdminShopShippingRoute,
   AdminWorkspacesWorkspaceIdRoute: AdminWorkspacesWorkspaceIdRoute,
   AdminWorkspacesIndexRoute: AdminWorkspacesIndexRoute,

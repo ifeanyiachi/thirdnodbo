@@ -56,6 +56,11 @@ export const storeCreditTransactions = pgTable(
     index('idx_credit_tx_wallet').on(t.walletId),
     index('idx_credit_tx_type').on(t.type),
     index('idx_credit_tx_reference').on(t.referenceType, t.referenceId),
+    unique('uq_credit_tx_reference_type').on(
+      t.referenceType,
+      t.referenceId,
+      t.type,
+    ),
     index('idx_credit_tx_expires').on(t.expiresAt),
     index('idx_credit_tx_created').on(t.createdAt),
   ],

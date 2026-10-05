@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   Plus,
@@ -25,6 +25,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
 
 export const Route = createFileRoute('/_admin/store-credit')({
@@ -59,16 +60,24 @@ const STATUS_COLORS: Record<ProductStatus, string> = {
 
 function StoreCreditPage() {
   const { products, settings, overview, expiryReport } = Route.useLoaderData()
+  const { user } = AdminRoute.useRouteContext()
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Store Credit
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Manage store credit products, settings, and view wallet overview.
-        </p>
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-8 py-5">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Store Credit
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Manage store credit products, settings, and view wallet overview.
+          </p>
+        </div>
+        {(user.adminRole === 'admin' || user.adminRole === 'super_admin') && (
+          <Link to="/users" className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted">
+            <Plus className="size-3.5" /> Grant to user
+          </Link>
+        )}
       </div>
 
       <div className="flex-1 px-8 py-6">

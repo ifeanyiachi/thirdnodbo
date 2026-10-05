@@ -1,6 +1,6 @@
 import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
-import { eq, desc } from 'drizzle-orm'
+import { and, eq, desc, sql } from 'drizzle-orm'
 import { db } from './db'
 import { designAssets, fonts, nodSwatches, platformSettings, assetTypeEnum } from './db/schema'
 import { requireAdmin } from './auth.functions'
@@ -19,6 +19,7 @@ export const getAdminContentData = createServerFn({
     db
       .select()
       .from(designAssets)
+      .where(sql`not coalesce(${designAssets.metadata} @> '{"groupCover": true}'::jsonb, false)`)
       .orderBy(designAssets.displayOrder, desc(designAssets.createdAt)),
     db
       .select()
@@ -29,7 +30,13 @@ export const getAdminContentData = createServerFn({
       .from(fonts)
       .orderBy(fonts.displayOrder, desc(fonts.createdAt)),
   ])
-  return { assets, swatches: swatchList, fonts: fontList }
+  const coverDesigns = await db
+    .select()
+    .from(designAssets)
+    .where(sql`coalesce(${designAssets.metadata} @> '{"groupCover": true}'::jsonb, false)`)
+    .orderBy(designAssets.displayOrder, desc(designAssets.createdAt))
+
+  return { assets, coverDesigns, swatches: swatchList, fonts: fontList }
 })
 
 // -- Assets ------------------------------------------------------------------
@@ -79,6 +86,100 @@ export const deleteAdminAsset = createServerFn({ method: 'POST' })
     const { userId } = await requireAdmin()
     await db.delete(designAssets).where(eq(designAssets.id, id))
     await logAdminAction(userId, 'delete_asset', 'design_asset', id)
+    return { ok: true }
+  })
+
+// -- Group card covers ------------------------------------------------------
+
+export const COVER_PATTERNS = [
+  'confetti',
+  'sunburst',
+  'polka',
+  'waves',
+  'stripes',
+  'petals',
+  'arches',
+  'grid',
+] as const
+
+export type CoverPattern = (typeof COVER_PATTERNS)[number]
+
+const coverPatternSchema = z.enum(COVER_PATTERNS)
+const coverOccasionSchema = z.enum([
+  'birthday',
+  'farewell',
+  'thank_you',
+  'work_anniversary',
+  'congratulations',
+  'just_because',
+  'custom',
+])
+
+const upsertCoverDesignSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().min(1).max(255),
+  pattern: coverPatternSchema.nullable(),
+  fileUrl: z.string().max(2000).nullable(),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  occasions: z.array(coverOccasionSchema).max(7),
+  isActive: z.boolean(),
+  displayOrder: z.number().int().min(0),
+})
+
+export const upsertAdminCoverDesign = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => upsertCoverDesignSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin()
+    if (!data.pattern && !data.fileUrl) {
+      throw new Error('Choose a pattern or upload a cover image')
+    }
+
+    const { id, pattern, fileUrl, ...fields } = data
+    const values = {
+      ...fields,
+      type: 'abstract' as const,
+      fileUrl: pattern ? null : fileUrl,
+      thumbnailUrl: pattern ? null : fileUrl,
+      metadata: {
+        groupCover: true,
+        pattern,
+        accent: data.accent,
+        occasions: data.occasions,
+      },
+    }
+
+    if (id) {
+      await db
+        .update(designAssets)
+        .set({ ...values, updatedAt: new Date() })
+        .where(and(
+          eq(designAssets.id, id),
+          sql`coalesce(${designAssets.metadata} @> '{"groupCover": true}'::jsonb, false)`,
+        ))
+      await logAdminAction(userId, 'update_cover_design', 'design_asset', id, {
+        name: fields.name,
+        pattern,
+      })
+      return { ok: true }
+    }
+
+    await db.insert(designAssets).values(values)
+    await logAdminAction(userId, 'create_cover_design', 'design_asset', undefined, {
+      name: fields.name,
+      pattern,
+    })
+    return { ok: true }
+  })
+
+export const deleteAdminCoverDesign = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => z.string().uuid().parse(input))
+  .handler(async ({ data: id }) => {
+    const { userId } = await requireAdmin()
+    await db.delete(designAssets).where(and(
+      eq(designAssets.id, id),
+      sql`coalesce(${designAssets.metadata} @> '{"groupCover": true}'::jsonb, false)`,
+    ))
+    await logAdminAction(userId, 'delete_cover_design', 'design_asset', id)
     return { ok: true }
   })
 
