@@ -7,6 +7,7 @@ import {
   timestamp,
   jsonb,
   index,
+  unique,
 } from 'drizzle-orm/pg-core'
 import { assetTypeEnum, paperTypeEnum } from './enums'
 
@@ -25,6 +26,7 @@ export const nodSwatches = pgTable(
     updatedAt: timestamp('updated_at').defaultNow(),
   },
   (t) => [
+    unique('uq_nod_swatch_name').on(t.name),
     index('idx_nod_swatches_active').on(t.isActive),
     index('idx_nod_swatches_paper_type').on(t.paperType),
   ],
