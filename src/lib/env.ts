@@ -20,10 +20,10 @@ const envSchema = z.object({
   R2_BUCKET: z.string().min(1),
   R2_PUBLIC_URL: z.url(),
 
-  AWS_SES_REGION: optInDev(z.string().min(1)),
-  AWS_SES_ACCESS_KEY_ID: optInDev(z.string().min(1)),
-  AWS_SES_SECRET_ACCESS_KEY: optInDev(z.string().min(1)),
-  SES_FROM_EMAIL: optInDev(z.email()),
+  AWS_SES_REGION: z.string().min(1).optional(),
+  AWS_SES_ACCESS_KEY_ID: z.string().min(1).optional(),
+  AWS_SES_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  SES_FROM_EMAIL: z.email().optional(),
 
   CRON_SECRET: optInDev(z.string().min(32)),
   QSTASH_TOKEN: z.string().min(1).optional(),
