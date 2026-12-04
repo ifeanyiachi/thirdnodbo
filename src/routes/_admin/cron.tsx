@@ -183,8 +183,8 @@ function CronPage() {
       } else {
         alert('All system cron jobs already exist.')
       }
-    } catch (err: any) {
-      alert(err.message || 'Failed to seed')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to seed')
     } finally {
       setSeeding(false)
     }
@@ -247,8 +247,8 @@ function CronPage() {
       }
       setShowForm(false)
       await refetch()
-    } catch (err: any) {
-      setError(err.message || 'Failed to save')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save')
     } finally {
       setSaving(false)
     }
@@ -260,8 +260,8 @@ function CronPage() {
       setItems((prev) =>
         prev.map((j) => (j.id === id ? { ...j, isEnabled } : j)),
       )
-    } catch (err: any) {
-      alert(err.message || 'Failed to toggle')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to toggle')
     }
   }
 
@@ -271,8 +271,8 @@ function CronPage() {
       await deleteCronJob({ data: { id } })
       await refetch()
       if (expandedId === id) setExpandedId(null)
-    } catch (err: any) {
-      alert(err.message || 'Failed to delete')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -286,7 +286,7 @@ function CronPage() {
             ? {
                 ...j,
                 lastRunAt: new Date(),
-                lastRunStatus: result.status as any,
+                lastRunStatus: result.status,
                 lastRunDurationMs: result.durationMs,
                 lastRunError: result.error,
               }
@@ -296,8 +296,8 @@ function CronPage() {
       if (result.status === 'failure') {
         alert(`Job failed: ${result.error}`)
       }
-    } catch (err: any) {
-      alert(err.message || 'Failed to trigger')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to trigger')
     } finally {
       setTriggeringId(null)
     }
@@ -309,8 +309,8 @@ function CronPage() {
     try {
       const result = await syncAllToQStash()
       setSyncResults(result.results)
-    } catch (err: any) {
-      alert(err.message || 'Failed to sync')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to sync')
     } finally {
       setSyncingQStash(false)
     }
@@ -321,8 +321,8 @@ function CronPage() {
     try {
       const result = await getCloudflareCronConfig()
       setCfConfig(result.config)
-    } catch (err: any) {
-      alert(err.message || 'Failed to generate config')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to generate config')
     } finally {
       setLoadingCfConfig(false)
     }
@@ -333,8 +333,8 @@ function CronPage() {
     try {
       const result = await syncAllToCloudflare()
       alert(`Synced ${result.synced} cron triggers to Cloudflare Worker`)
-    } catch (err: any) {
-      alert(err.message || 'Failed to sync to Cloudflare')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to sync to Cloudflare')
     } finally {
       setSyncingCloudflare(false)
     }
@@ -344,8 +344,8 @@ function CronPage() {
     try {
       const result = await syncOneToQStash({ data: { id } })
       alert(`Synced: ${result.action}`)
-    } catch (err: any) {
-      alert(err.message || 'Failed to sync')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to sync')
     }
   }
 
@@ -670,8 +670,8 @@ function ConnectionsPanel() {
         cronSecret: data.general.hasCronSecret ? PASSWORD_MASK : '',
         appUrl: data.general.appUrl,
       })
-    } catch (err: any) {
-      alert(err.message || 'Failed to load connections')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to load connections')
     } finally {
       setLoading(false)
     }
@@ -692,8 +692,8 @@ function ConnectionsPanel() {
         },
       })
       await fetchConnections()
-    } catch (err: any) {
-      alert(err.message || 'Failed to save')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to save')
     } finally {
       setSavingProvider(null)
     }
@@ -705,8 +705,8 @@ function ConnectionsPanel() {
     try {
       const result = await testCronConnection({ data: { provider } })
       setTestResult({ provider, ...result })
-    } catch (err: any) {
-      setTestResult({ provider, ok: false, error: err.message })
+    } catch (err) {
+      setTestResult({ provider, ok: false, error: err instanceof Error ? err.message : String(err) })
     } finally {
       setTestingProvider(null)
     }
@@ -718,8 +718,8 @@ function ConnectionsPanel() {
       await deleteCronConnection({ data: { provider } })
       setTestResult(null)
       await fetchConnections()
-    } catch (err: any) {
-      alert(err.message || 'Failed to delete')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -1058,7 +1058,7 @@ function CronForm({
           <span className="text-xs font-medium text-muted-foreground">Provider *</span>
           <select
             value={form.provider}
-            onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value as any }))}
+            onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value as FormState['provider'] }))}
             className={inputClass}
           >
             <option value="manual">Manual</option>

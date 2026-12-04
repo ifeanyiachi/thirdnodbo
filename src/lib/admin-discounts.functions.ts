@@ -13,7 +13,7 @@ import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import { discountCodes, discountUsage, users, orders } from './db/schema'
-import { escapeLike } from './utils'
+import { escapeLike, isEnumValue } from './utils'
 
 const PAGE_SIZE = 25
 
@@ -43,8 +43,8 @@ export const getAdminDiscounts = createServerFn({ method: 'GET' })
       }
     }
 
-    if (filters.type && filters.type !== 'all') {
-      conditions.push(eq(discountCodes.discountType, filters.type as any))
+    if (filters.type && isEnumValue(discountCodes.discountType.enumValues, filters.type)) {
+      conditions.push(eq(discountCodes.discountType, filters.type))
     }
 
     if (filters.search?.trim()) {

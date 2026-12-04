@@ -40,6 +40,9 @@ type DeliveryRow = Awaited<
 >['deliveries'][number]
 type DeliveryDetail = Awaited<ReturnType<typeof getAdminDeliveryDetail>>
 type Partner = Awaited<ReturnType<typeof getDeliveryPartners>>[number]
+type Address = Partial<
+  Record<'name' | 'line1' | 'line2' | 'city' | 'state' | 'postalCode' | 'country' | 'phone', string>
+>
 
 const DELIVERY_STATUS_COLORS: Record<string, string> = {
   ordered: 'bg-yellow-100 text-yellow-800',
@@ -139,7 +142,7 @@ function DeliveriesPage() {
     await updateDeliveryStatus({ data: { deliveryId, status, note } })
     setDeliveriesList((prev) =>
       prev.map((d) =>
-        d.id === deliveryId ? { ...d, status: status as any } : d,
+        d.id === deliveryId ? { ...d, status: status as DeliveryRow['status'] } : d,
       ),
     )
     if (detail?.delivery.id === deliveryId) {
@@ -397,7 +400,7 @@ function DeliveryDetailPanel({
         <div className="space-y-5">
           <DeliverySummarySection delivery={delivery} />
           <DeliveryAddressSection
-            address={delivery.deliveryAddress as Record<string, any> | null}
+            address={delivery.deliveryAddress as Address | null}
           />
           <TrackingSection
             delivery={delivery}
@@ -505,7 +508,7 @@ function DeliverySummarySection({
 function DeliveryAddressSection({
   address,
 }: {
-  address: Record<string, any> | null
+  address: Address | null
 }) {
   if (!address) return null
 
@@ -1014,8 +1017,8 @@ function PartnersPanel({
     try {
       await deleteDeliveryPartner({ data: { id } })
       await onRefresh()
-    } catch (err: any) {
-      alert(err.message)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
     }
   }
 

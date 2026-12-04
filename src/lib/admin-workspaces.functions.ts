@@ -18,7 +18,7 @@ import {
   pointsTransactions,
   users,
 } from './db/schema'
-import { escapeLike } from './utils'
+import { escapeLike, isEnumValue } from './utils'
 
 const PAGE_SIZE = 25
 
@@ -36,12 +36,12 @@ export const getAdminWorkspaces = createServerFn({ method: 'GET' })
 
     const conditions: SQL[] = []
 
-    if (filters.plan && filters.plan !== 'all') {
-      conditions.push(eq(workspaces.subscriptionPlan, filters.plan as any))
+    if (filters.plan && isEnumValue(workspaces.subscriptionPlan.enumValues, filters.plan)) {
+      conditions.push(eq(workspaces.subscriptionPlan, filters.plan))
     }
 
-    if (filters.status && filters.status !== 'all') {
-      conditions.push(eq(workspaces.subscriptionStatus, filters.status as any))
+    if (filters.status && isEnumValue(workspaces.subscriptionStatus.enumValues, filters.status)) {
+      conditions.push(eq(workspaces.subscriptionStatus, filters.status))
     }
 
     if (filters.search?.trim()) {

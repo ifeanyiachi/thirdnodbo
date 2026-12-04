@@ -4,7 +4,7 @@ import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import { nods, users } from './db/schema'
-import { escapeLike } from './utils'
+import { escapeLike, isEnumValue } from './utils'
 
 export const getAdminNods = createServerFn({ method: 'GET' })
   .validator(
@@ -19,8 +19,8 @@ export const getAdminNods = createServerFn({ method: 'GET' })
 
     const conditions = [isNull(nods.deletedAt)]
 
-    if (data.status && data.status !== 'all') {
-      conditions.push(eq(nods.status, data.status as any))
+    if (data.status && isEnumValue(nods.status.enumValues, data.status)) {
+      conditions.push(eq(nods.status, data.status))
     }
 
     if (data.search) {
@@ -68,9 +68,13 @@ export const updateNodStatus = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
+    if (!isEnumValue(nods.status.enumValues, data.status)) {
+      throw new Error(`Invalid nod status: ${data.status}`)
+    }
+
     await db
       .update(nods)
-      .set({ status: data.status as any, updatedAt: new Date() })
+      .set({ status: data.status, updatedAt: new Date() })
       .where(eq(nods.id, data.nodId))
 
     await logAdminAction(userId, 'update_nod_status', 'nod', data.nodId, { status: data.status })

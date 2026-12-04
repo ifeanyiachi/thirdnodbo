@@ -33,3 +33,7 @@ export function formatPrice(amount: string | number, currencyCode: string): stri
     maximumFractionDigits: 2,
   }).format(Number(amount))
 }
+
+export function isEnumValue<T extends string>(values: readonly T[], value: string): value is T {
+  return (values as readonly string[]).includes(value)
+}

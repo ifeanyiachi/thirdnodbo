@@ -502,19 +502,20 @@ export const triggerCronJob = createServerFn({ method: 'GET' })
       })
 
       return { status, durationMs, error }
-    } catch (err: any) {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
       const durationMs = Date.now() - startTime
       await db
         .update(cronJobs)
         .set({
           lastRunStatus: 'failure',
           lastRunDurationMs: durationMs,
-          lastRunError: err.message,
+          lastRunError: message,
           updatedAt: new Date(),
         })
         .where(eq(cronJobs.id, data.id))
 
-      throw new Error(`Failed to trigger cron job: ${err.message}`, { cause: err })
+      throw new Error(`Failed to trigger cron job: ${message}`, { cause: err })
     }
   })
 
@@ -629,8 +630,8 @@ export const syncAllToQStash = createServerFn({ method: 'GET' }).handler(
             })
             .where(eq(cronJobs.id, row.id))
         }
-      } catch (err: any) {
-        results.push({ slug: row.slug, action: 'error', error: err.message })
+      } catch (err) {
+        results.push({ slug: row.slug, action: 'error', error: err instanceof Error ? err.message : String(err) })
       }
     }
 
@@ -856,8 +857,8 @@ export const testCronConnection = createServerFn({ method: 'GET' })
       try {
         const triggers = await cfListCronTriggers(creds.apiToken, creds.accountId, creds.workerName)
         return { ok: true, detail: `Connected. ${triggers.length} trigger(s) found.` }
-      } catch (err: any) {
-        return { ok: false, error: err.message }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
     }
 
@@ -867,8 +868,8 @@ export const testCronConnection = createServerFn({ method: 'GET' })
       try {
         const schedules = await qstashListSchedules(creds.token)
         return { ok: true, detail: `Connected. ${schedules.length} schedule(s) found.` }
-      } catch (err: any) {
-        return { ok: false, error: err.message }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
     }
 
@@ -883,8 +884,8 @@ export const testCronConnection = createServerFn({ method: 'GET' })
         })
         if (res.ok) return { ok: true, detail: `App reachable at ${creds.appUrl}` }
         return { ok: true, detail: `App responded with HTTP ${res.status} (auth may differ for health endpoint)` }
-      } catch (err: any) {
-        return { ok: false, error: `Cannot reach ${creds.appUrl}: ${err.message}` }
+      } catch (err) {
+        return { ok: false, error: `Cannot reach ${creds.appUrl}: ${err instanceof Error ? err.message : String(err)}` }
       }
     }
 

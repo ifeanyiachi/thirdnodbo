@@ -47,7 +47,7 @@ export async function qstashListSchedules(
     throw new Error(`QStash list failed: ${res.status} ${await res.text()}`)
   }
   const data = await res.json()
-  return (data as any[]).map((s) => ({
+  return (data as Array<Omit<QStashSchedule, 'isPaused'> & { isPaused?: boolean }>).map((s) => ({
     scheduleId: s.scheduleId,
     cron: s.cron,
     destination: s.destination,

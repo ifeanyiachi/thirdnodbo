@@ -11,7 +11,7 @@ import {
 } from './db/schema'
 import { encrypt } from './crypto'
 import { logAdminAction } from './admin-audit.functions'
-import { escapeLike } from './utils'
+import { escapeLike, isEnumValue } from './utils'
 
 // ── Providers ──
 
@@ -429,8 +429,8 @@ export const getAdminGiftCardTransactions = createServerFn({ method: 'GET' })
     const offset = (page - 1) * limit
 
     const conditions = []
-    if (data.status && data.status !== 'all') {
-      conditions.push(eq(giftCardTransactions.status, data.status as any))
+    if (data.status && isEnumValue(giftCardTransactions.status.enumValues, data.status)) {
+      conditions.push(eq(giftCardTransactions.status, data.status))
     }
     if (data.providerId) {
       conditions.push(eq(giftCardTransactions.providerId, data.providerId))

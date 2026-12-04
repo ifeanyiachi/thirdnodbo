@@ -10,7 +10,7 @@ import {
   orders,
   users,
 } from './db/schema'
-import { escapeLike } from './utils'
+import { escapeLike, isEnumValue } from './utils'
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
   ordered: ['in_production', 'failed'],
@@ -32,8 +32,8 @@ export const getAdminDeliveries = createServerFn({ method: 'GET' })
     const offset = (page - 1) * limit
 
     const conditions = []
-    if (data.status && data.status !== 'all') {
-      conditions.push(eq(physicalDeliveryOrders.status, data.status as any))
+    if (data.status && isEnumValue(physicalDeliveryOrders.status.enumValues, data.status)) {
+      conditions.push(eq(physicalDeliveryOrders.status, data.status))
     }
     if (data.search?.trim()) {
       const term = `%${escapeLike(data.search.trim())}%`
@@ -162,6 +162,10 @@ export const updateDeliveryStatus = createServerFn({ method: 'POST' })
 
     if (!current) throw new Error('Delivery not found')
 
+    if (!isEnumValue(physicalDeliveryOrders.status.enumValues, data.status)) {
+      throw new Error(`Invalid delivery status: ${data.status}`)
+    }
+
     const allowed = VALID_TRANSITIONS[current.status ?? 'ordered'] ?? []
     if (!allowed.includes(data.status)) {
       throw new Error(
@@ -169,8 +173,8 @@ export const updateDeliveryStatus = createServerFn({ method: 'POST' })
       )
     }
 
-    const updates: Record<string, any> = {
-      status: data.status as any,
+    const updates: Partial<typeof physicalDeliveryOrders.$inferInsert> = {
+      status: data.status,
       updatedAt: new Date(),
     }
     if (data.status === 'delivered') {
@@ -184,7 +188,7 @@ export const updateDeliveryStatus = createServerFn({ method: 'POST' })
 
     await db.insert(deliveryStatusHistory).values({
       physicalDeliveryOrderId: data.deliveryId,
-      status: data.status as any,
+      status: data.status,
       note: data.note || null,
       changedByUserId: userId,
     })
@@ -207,7 +211,7 @@ export const updateDeliveryDetails = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
-    const updates: Record<string, any> = {
+    const updates: Partial<typeof physicalDeliveryOrders.$inferInsert> = {
       updatedAt: new Date(),
     }
 

@@ -197,8 +197,8 @@ function DiscountsPage() {
       })
       setShowForm(false)
       fetchDiscounts()
-    } catch (err: any) {
-      setError(err.message || 'Failed to save')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save')
     } finally {
       setSaving(false)
     }
@@ -210,8 +210,8 @@ function DiscountsPage() {
       await deleteAdminDiscount({ data: { id } })
       fetchDiscounts()
       if (expandedId === id) setExpandedId(null)
-    } catch (err: any) {
-      alert(err.message || 'Failed to delete')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -221,8 +221,8 @@ function DiscountsPage() {
       setItems((prev) =>
         prev.map((d) => (d.id === id ? { ...d, isActive } : d)),
       )
-    } catch (err: any) {
-      alert(err.message || 'Failed to toggle')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to toggle')
     }
   }
 
@@ -401,7 +401,7 @@ function DiscountForm({
           <span className="text-xs font-medium text-muted-foreground">Type *</span>
           <select
             value={form.discountType}
-            onChange={(e) => setForm((f) => ({ ...f, discountType: e.target.value as any }))}
+            onChange={(e) => setForm((f) => ({ ...f, discountType: e.target.value as FormState['discountType'] }))}
             className={inputClass}
           >
             <option value="percentage">Percentage (%)</option>

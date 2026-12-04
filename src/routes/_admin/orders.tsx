@@ -34,6 +34,9 @@ export const Route = createFileRoute('/_admin/orders')({
 
 type OrderRow = Awaited<ReturnType<typeof getAdminOrders>>['orders'][number]
 type OrderDetail = Awaited<ReturnType<typeof getAdminOrderDetail>>
+type Address = Partial<
+  Record<'name' | 'line1' | 'line2' | 'city' | 'state' | 'postalCode' | 'country' | 'phone', string>
+>
 
 function OrdersPage() {
   const initialData = Route.useLoaderData()
@@ -99,7 +102,7 @@ function OrdersPage() {
   const handleStatusChange = async (orderId: string, status: string) => {
     await updateOrderStatus({ data: { orderId, status } })
     setOrdersList((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: status as any } : o)),
+      prev.map((o) => (o.id === orderId ? { ...o, status: status as OrderRow['status'] } : o)),
     )
     if (detail?.order.id === orderId) {
       const refreshed = await getAdminOrderDetail({ data: { orderId } })
@@ -143,11 +146,11 @@ function OrdersPage() {
         o.id === detail.order.id
           ? {
               ...o,
-              status: type === 'full' ? ('refunded' as any) : o.status,
+              status: type === 'full' ? ('refunded' as const) : o.status,
               paymentStatus:
                 type === 'full'
-                  ? ('refunded' as any)
-                  : ('partially_refunded' as any),
+                  ? ('refunded' as const)
+                  : ('partially_refunded' as const),
             }
           : o,
       ),
@@ -406,7 +409,7 @@ function OrderDetailPanel({
         <div className="space-y-5">
           <OrderSummarySection order={order} />
           <ShippingAddressSection
-            address={order.shippingAddress as Record<string, any> | null}
+            address={order.shippingAddress as Address | null}
           />
           <LineItemsSection items={items} onItemFulfillment={onItemFulfillment} currency={order.currencyCode ?? 'NGN'} />
         </div>
@@ -494,7 +497,7 @@ function OrderSummarySection({
 function ShippingAddressSection({
   address,
 }: {
-  address: Record<string, any> | null
+  address: Address | null
 }) {
   if (!address) return null
 

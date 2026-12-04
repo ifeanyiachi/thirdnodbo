@@ -12,7 +12,7 @@ import {
   productVariants,
   giftCardProducts,
 } from './db/schema'
-import { escapeLike } from './utils'
+import { escapeLike, isEnumValue } from './utils'
 import { env } from './env'
 
 function getRefundVisibility(value: unknown) {
@@ -51,8 +51,8 @@ export const getAdminOrders = createServerFn({ method: 'GET' })
     const offset = (page - 1) * limit
 
     const conditions = []
-    if (data.status && data.status !== 'all') {
-      conditions.push(eq(orders.status, data.status as any))
+    if (data.status && isEnumValue(orders.status.enumValues, data.status)) {
+      conditions.push(eq(orders.status, data.status))
     }
     if (data.search?.trim()) {
       const term = `%${escapeLike(data.search.trim())}%`
@@ -224,6 +224,10 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
 
     if (!current) throw new Error('Order not found')
 
+    if (!isEnumValue(orders.status.enumValues, data.status)) {
+      throw new Error(`Invalid order status: ${data.status}`)
+    }
+
     const allowed = VALID_TRANSITIONS[current.status ?? 'pending'] ?? []
     if (!allowed.includes(data.status)) {
       throw new Error(
@@ -233,7 +237,7 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
 
     await db
       .update(orders)
-      .set({ status: data.status as any, updatedAt: new Date() })
+      .set({ status: data.status, updatedAt: new Date() })
       .where(eq(orders.id, data.orderId))
 
     await logAdminAction(userId, 'update_order_status', 'order', data.orderId, { status: data.status })
@@ -253,8 +257,12 @@ export const updateOrderItemFulfillment = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
-    const updates: Record<string, any> = {
-      fulfillmentStatus: data.fulfillmentStatus as any,
+    if (!isEnumValue(orderItems.fulfillmentStatus.enumValues, data.fulfillmentStatus)) {
+      throw new Error(`Invalid fulfillment status: ${data.fulfillmentStatus}`)
+    }
+
+    const updates: Partial<typeof orderItems.$inferInsert> = {
+      fulfillmentStatus: data.fulfillmentStatus,
       updatedAt: new Date(),
     }
 

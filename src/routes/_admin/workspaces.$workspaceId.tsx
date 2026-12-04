@@ -47,8 +47,8 @@ function WorkspaceDetailPage() {
       const payload: Parameters<typeof updateWorkspaceSubscription>[0]['data'] = {
         workspaceId: ws.id,
       }
-      if (field === 'subscriptionPlan') payload.subscriptionPlan = value as any
-      if (field === 'subscriptionStatus') payload.subscriptionStatus = value as any
+      if (field === 'subscriptionPlan') payload.subscriptionPlan = value as NonNullable<typeof payload.subscriptionPlan>
+      if (field === 'subscriptionStatus') payload.subscriptionStatus = value as NonNullable<typeof payload.subscriptionStatus>
       if (field === 'maxSeats') payload.maxSeats = value ? Number(value) : null
 
       await updateWorkspaceSubscription({ data: payload })

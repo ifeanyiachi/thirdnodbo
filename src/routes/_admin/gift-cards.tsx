@@ -190,8 +190,8 @@ function ProvidersTab({
         setExpandedId(null)
         setDetail(null)
       }
-    } catch (err: any) {
-      alert(err.message)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -841,8 +841,8 @@ function ProductsTab({
     try {
       await deleteAdminGiftCardProduct({ data: { id } })
       await fetchProducts({ page })
-    } catch (err: any) {
-      alert(err.message)
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
     }
   }
 
