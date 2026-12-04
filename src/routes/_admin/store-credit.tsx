@@ -324,7 +324,7 @@ function ProductForm({
           data: {
             id: product.id,
             name,
-            basePrice,
+            basePrice: isCustomAmount ? '0' : basePrice,
             isCustomAmount,
             customAmountMax: isCustomAmount ? customAmountMax : null,
             status,
@@ -334,7 +334,7 @@ function ProductForm({
         await createStoreCreditProduct({
           data: {
             name,
-            basePrice,
+            basePrice: isCustomAmount ? '0' : basePrice,
             isCustomAmount,
             customAmountMax: isCustomAmount ? customAmountMax : undefined,
           },
@@ -378,21 +378,23 @@ function ProductForm({
             placeholder="e.g. ₦5,000 Credit"
           />
         </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
-            Amount (NGN)
-          </label>
-          <input
-            type="number"
-            value={basePrice}
-            onChange={(e) => setBasePrice(e.target.value)}
-            required
-            min="0"
-            step="0.01"
-            className={inputClass}
-            placeholder="5000"
-          />
-        </div>
+        {!isCustomAmount && (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              Amount (NGN)
+            </label>
+            <input
+              type="number"
+              value={basePrice}
+              onChange={(e) => setBasePrice(e.target.value)}
+              required
+              min="0"
+              step="0.01"
+              className={inputClass}
+              placeholder="5000"
+            />
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <input
             type="checkbox"
