@@ -1,6 +1,6 @@
 import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
-import { and, eq, desc, sql } from 'drizzle-orm'
+import { and, eq, desc, isNotNull, sql } from 'drizzle-orm'
 import { db } from './db'
 import { designAssets, fonts, nodSwatches, platformSettings, assetTypeEnum } from './db/schema'
 import { requireAdmin } from './auth.functions'
@@ -295,16 +295,20 @@ export const saveSuccessHeadings = createServerFn({ method: 'POST' })
 const defaultDesignConfigSchema = z.object({
   backgroundId: z.string().uuid().optional(),
   swatchId: z.string().uuid().optional(),
+  /** Forward-compatible alias; persisted storage remains swatchId. */
+  paperId: z.string().uuid().optional(),
   fontId: z.string().uuid().optional(),
 })
 
-type DefaultDesignConfig = z.infer<typeof defaultDesignConfigSchema>
+export type DefaultDesignConfig = z.infer<typeof defaultDesignConfigSchema>
 
 export const getDefaultDesignConfig = createServerFn({ method: 'GET' }).handler(
   async () => {
     await requireAdmin()
     const value = await getPlatformSettingValue<DefaultDesignConfig>('default_design')
-    return value ?? {}
+    return value?.swatchId || !value?.paperId
+      ? (value ?? {})
+      : { ...value, swatchId: value.paperId }
   },
 )
 
@@ -312,10 +316,55 @@ export const saveDefaultDesignConfig = createServerFn({ method: 'POST' })
   .validator((input: unknown) => defaultDesignConfigSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin()
+    const paperId = data.paperId ?? data.swatchId
+
+    if (data.backgroundId) {
+      const [background] = await db
+        .select({ id: designAssets.id })
+        .from(designAssets)
+        .where(
+          and(
+            eq(designAssets.id, data.backgroundId),
+            eq(designAssets.type, 'background'),
+            eq(designAssets.isActive, true),
+            isNotNull(designAssets.fileUrl),
+            sql`not coalesce(${designAssets.metadata} @> '{"groupCover": true}'::jsonb, false)`,
+          ),
+        )
+        .limit(1)
+      if (!background) throw new Error('Default background must be an active image background')
+    }
+
+    if (paperId) {
+      const [paper] = await db
+        .select({ id: nodSwatches.id, paperType: nodSwatches.paperType, colorHex: nodSwatches.colorHex })
+        .from(nodSwatches)
+        .where(
+          and(
+            eq(nodSwatches.id, paperId),
+            eq(nodSwatches.isActive, true),
+            isNotNull(nodSwatches.paperType),
+          ),
+        )
+        .limit(1)
+      if (!paper) throw new Error('Default paper must be an active paper')
+      if (paper.paperType === 'solid_color' && !/^#[0-9a-fA-F]{6}$/.test(paper.colorHex ?? '')) {
+        throw new Error('Default solid-color paper has an invalid hex value')
+      }
+    }
+
+    if (data.fontId) {
+      const [font] = await db
+        .select({ id: fonts.id })
+        .from(fonts)
+        .where(and(eq(fonts.id, data.fontId), eq(fonts.isActive, true)))
+        .limit(1)
+      if (!font) throw new Error('Default font must be active')
+    }
 
     const value: DefaultDesignConfig = {}
     if (data.backgroundId) value.backgroundId = data.backgroundId
-    if (data.swatchId) value.swatchId = data.swatchId
+    if (paperId) value.swatchId = paperId
     if (data.fontId) value.fontId = data.fontId
 
     await upsertPlatformSetting(

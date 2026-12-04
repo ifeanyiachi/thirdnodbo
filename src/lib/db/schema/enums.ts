@@ -94,6 +94,12 @@ export const assetTypeEnum = pgEnum('asset_type', [
   'texture',
   'abstract',
   'softwash',
+  'background',
+])
+
+export const paperTypeEnum = pgEnum('paper_type', [
+  'solid_color',
+  'texture',
 ])
 
 export const flagReasonEnum = pgEnum('flag_reason', [

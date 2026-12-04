@@ -30,6 +30,7 @@ const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   texture: 'Texture',
   abstract: 'Abstract',
   softwash: 'Softwash',
+  background: 'Background',
 }
 
 export function AssetSection({
