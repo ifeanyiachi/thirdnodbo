@@ -514,7 +514,7 @@ export const triggerCronJob = createServerFn({ method: 'GET' })
         })
         .where(eq(cronJobs.id, data.id))
 
-      throw new Error(`Failed to trigger cron job: ${err.message}`)
+      throw new Error(`Failed to trigger cron job: ${err.message}`, { cause: err })
     }
   })
 

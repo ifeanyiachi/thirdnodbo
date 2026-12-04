@@ -768,7 +768,7 @@ function ProductsTab({
   providers: Provider[]
 }) {
   const [productsList, setProductsList] = useState(initialData.products)
-  const [total, setTotal] = useState(initialData.total)
+  const [, setTotal] = useState(initialData.total)
   const [page, setPage] = useState(initialData.page)
   const [totalPages, setTotalPages] = useState(initialData.totalPages)
 

@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Pool } from '@neondatabase/serverless'
 import { drizzle } from 'drizzle-orm/neon-serverless'
-import { eq, and, isNull, inArray, asc, desc, sql, gt, lt, isNotNull, between } from 'drizzle-orm'
+import { eq, and, isNull, inArray, asc, desc, sql, gt, isNotNull, between } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
