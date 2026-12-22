@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { logAdminAction } from './admin-audit.functions'
 import { requireAdmin } from './auth.functions'
+import { getPlatformSettingValue, upsertPlatformSetting } from './services/platform-settings'
 import { db } from './db'
 import { shippingZones, shippingZoneCountries, shippingRates } from './db/schema'
 
@@ -169,5 +170,38 @@ export const deleteAdminShippingRate = createServerFn({ method: 'POST' })
 
     await logAdminAction(userId, 'delete_shipping_rate', 'shipping_rate', rateId)
 
+    return { ok: true }
+  })
+
+// -- Nod copies --------------------------------------------------------------
+
+/** Read by the main app (src/lib/physical-copy.ts there): keep the key and shape in sync. */
+const NOD_COPY_PRICES_KEY = 'physical_copy_prices'
+
+/** Naira amounts as strings, or null when that copy isn't offered. */
+export type NodCopyPrices = { printed: string | null; handwritten: string | null }
+
+const copyPriceSchema = z
+  .string()
+  .regex(/^\d{1,7}(\.\d{1,2})?$/, 'Enter a price like 3500, without commas')
+  .refine((v) => Number(v) > 0, 'Enter a price above 0, or leave it empty')
+  .nullable()
+
+export const getNodCopyPrices = createServerFn({ method: 'GET' }).handler(async (): Promise<NodCopyPrices> => {
+  await requireAdmin()
+  const value = await getPlatformSettingValue<Partial<NodCopyPrices>>(NOD_COPY_PRICES_KEY)
+  return { printed: value?.printed ?? null, handwritten: value?.handwritten ?? null }
+})
+
+export const saveNodCopyPrices = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => {
+    const parsed = z.object({ printed: copyPriceSchema, handwritten: copyPriceSchema }).safeParse(input)
+    if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Check the prices')
+    return parsed.data
+  })
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+    await upsertPlatformSetting(NOD_COPY_PRICES_KEY, data, 'Price of a printed or handwritten copy of a nod (NGN, before delivery)')
+    await logAdminAction(userId, 'update_nod_copy_prices', 'platform_setting', undefined, data)
     return { ok: true }
   })

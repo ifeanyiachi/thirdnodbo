@@ -1,10 +1,12 @@
 import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
-import { and, eq, desc, isNotNull, sql } from 'drizzle-orm'
+import { and, eq, desc, sql } from 'drizzle-orm'
 import { db } from './db'
 import { designAssets, fonts, nodSwatches, platformSettings, assetTypeEnum } from './db/schema'
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
+import { HEX_COLOR_RE } from './constants'
+import { usableBackground, usablePaper } from './theme-assets'
 import { upsertPlatformSetting, getPlatformSettingValue } from './services/platform-settings'
 
 const assetTypeSchema = z.enum(assetTypeEnum.enumValues)
@@ -225,7 +227,9 @@ export const deleteAdminFont = createServerFn({ method: 'POST' })
 const upsertNodSwatchSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().min(1).max(255),
+  /** A paper is an image or a solid colour; the image wins when both are sent. */
   previewUrl: z.string().max(2000).nullable().optional(),
+  colorHex: z.string().regex(HEX_COLOR_RE, 'Use a 6-digit hex colour').nullable().optional(),
   customization: z.record(z.string(), z.unknown()),
   isActive: z.boolean(),
   displayOrder: z.number().int().min(0),
@@ -235,7 +239,13 @@ export const upsertAdminNodSwatch = createServerFn({ method: 'POST' })
   .validator((input: unknown) => upsertNodSwatchSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin()
-    const { id, ...fields } = data
+    const { id, ...rest } = data
+    if (!rest.previewUrl && !rest.colorHex) throw new Error('Add an image or choose a colour')
+    const fields = {
+      ...rest,
+      colorHex: rest.previewUrl ? null : rest.colorHex,
+      paperType: rest.previewUrl ? ('texture' as const) : ('solid_color' as const),
+    }
     if (id) {
       await db
         .update(nodSwatches)
@@ -290,6 +300,88 @@ export const saveSuccessHeadings = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
+/** Throws when a chosen background, paper or font isn't one senders can use. */
+async function assertUsableTheme(theme: { backgroundId?: string | null; swatchId?: string | null; fontId?: string | null }) {
+  if (theme.backgroundId) {
+    const [row] = await db.select({ id: designAssets.id }).from(designAssets)
+      .where(and(eq(designAssets.id, theme.backgroundId), usableBackground)).limit(1)
+    if (!row) throw new Error('That background is not active')
+  }
+  if (theme.swatchId) {
+    const [row] = await db.select({ id: nodSwatches.id }).from(nodSwatches)
+      .where(and(eq(nodSwatches.id, theme.swatchId), usablePaper)).limit(1)
+    if (!row) throw new Error('That nod paper is not active')
+  }
+  if (theme.fontId) {
+    const [row] = await db.select({ id: fonts.id }).from(fonts)
+      .where(and(eq(fonts.id, theme.fontId), eq(fonts.isActive, true))).limit(1)
+    if (!row) throw new Error('That font is not active')
+  }
+}
+
+// -- Theme presets -----------------------------------------------------------
+
+/** Read by the main app (src/lib/theme-presets.ts there): keep the key and shape in sync. */
+const THEME_PRESETS_KEY = 'theme_presets'
+const MAX_PRESETS = 30
+
+export type ThemePreset = {
+  id: string
+  name: string
+  backgroundId: string | null
+  swatchId: string | null
+  fontId: string | null
+  isActive: boolean
+}
+
+const upsertThemePresetSchema = z.object({
+  id: z.string().uuid().optional(),
+  name: z.string().trim().min(1).max(60),
+  backgroundId: z.string().uuid().nullable(),
+  swatchId: z.string().uuid().nullable(),
+  fontId: z.string().uuid().nullable(),
+  isActive: z.boolean(),
+})
+
+async function readThemePresets(): Promise<ThemePreset[]> {
+  const value = await getPlatformSettingValue<ThemePreset[]>(THEME_PRESETS_KEY)
+  return Array.isArray(value) ? value : []
+}
+
+async function writeThemePresets(presets: ThemePreset[]) {
+  await upsertPlatformSetting(THEME_PRESETS_KEY, presets, 'Themes the nod creator offers; each new nod opens on a random active one')
+}
+
+export const getThemePresets = createServerFn({ method: 'GET' }).handler(async () => {
+  await requireAdmin()
+  return readThemePresets()
+})
+
+export const upsertThemePreset = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => upsertThemePresetSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin()
+    await assertUsableTheme(data)
+    const presets = await readThemePresets()
+    const preset: ThemePreset = { ...data, id: data.id ?? crypto.randomUUID() }
+    const exists = presets.some((p) => p.id === preset.id)
+    if (data.id && !exists) throw new Error('That preset no longer exists')
+    if (!exists && presets.length >= MAX_PRESETS) throw new Error(`You can have up to ${MAX_PRESETS} presets`)
+    await writeThemePresets(exists ? presets.map((p) => (p.id === preset.id ? preset : p)) : [...presets, preset])
+    await logAdminAction(userId, exists ? 'update_theme_preset' : 'create_theme_preset', 'platform_setting', undefined, { presetId: preset.id, name: preset.name })
+    return { ok: true }
+  })
+
+export const deleteThemePreset = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => z.string().uuid().parse(input))
+  .handler(async ({ data: id }) => {
+    const { userId } = await requireAdmin()
+    const presets = await readThemePresets()
+    await writeThemePresets(presets.filter((p) => p.id !== id))
+    await logAdminAction(userId, 'delete_theme_preset', 'platform_setting', undefined, { presetId: id })
+    return { ok: true }
+  })
+
 // -- Default Design ----------------------------------------------------------
 
 const defaultDesignConfigSchema = z.object({
@@ -318,49 +410,7 @@ export const saveDefaultDesignConfig = createServerFn({ method: 'POST' })
     const { userId } = await requireAdmin()
     const paperId = data.paperId ?? data.swatchId
 
-    if (data.backgroundId) {
-      const [background] = await db
-        .select({ id: designAssets.id })
-        .from(designAssets)
-        .where(
-          and(
-            eq(designAssets.id, data.backgroundId),
-            eq(designAssets.type, 'background'),
-            eq(designAssets.isActive, true),
-            isNotNull(designAssets.fileUrl),
-            sql`not coalesce(${designAssets.metadata} @> '{"groupCover": true}'::jsonb, false)`,
-          ),
-        )
-        .limit(1)
-      if (!background) throw new Error('Default background must be an active image background')
-    }
-
-    if (paperId) {
-      const [paper] = await db
-        .select({ id: nodSwatches.id, paperType: nodSwatches.paperType, colorHex: nodSwatches.colorHex })
-        .from(nodSwatches)
-        .where(
-          and(
-            eq(nodSwatches.id, paperId),
-            eq(nodSwatches.isActive, true),
-            isNotNull(nodSwatches.paperType),
-          ),
-        )
-        .limit(1)
-      if (!paper) throw new Error('Default paper must be an active paper')
-      if (paper.paperType === 'solid_color' && !/^#[0-9a-fA-F]{6}$/.test(paper.colorHex ?? '')) {
-        throw new Error('Default solid-color paper has an invalid hex value')
-      }
-    }
-
-    if (data.fontId) {
-      const [font] = await db
-        .select({ id: fonts.id })
-        .from(fonts)
-        .where(and(eq(fonts.id, data.fontId), eq(fonts.isActive, true)))
-        .limit(1)
-      if (!font) throw new Error('Default font must be active')
-    }
+    await assertUsableTheme({ ...data, swatchId: paperId })
 
     const value: DefaultDesignConfig = {}
     if (data.backgroundId) value.backgroundId = data.backgroundId

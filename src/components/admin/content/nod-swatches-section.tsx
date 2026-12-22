@@ -8,6 +8,7 @@ import { ImageUploader } from '@/components/admin/image-uploader'
 import { MultiImageUploader, nameFromFilename, type UploadResult } from '@/components/admin/multi-image-uploader'
 import { Button } from '@/components/ui/button'
 import { ToggleField } from '@/components/admin/toggle-field'
+import { HEX_COLOR_RE } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { inputClass, isDuplicateName, deduplicateBulk, Empty } from './content-helpers'
 
@@ -16,7 +17,9 @@ type Swatch = Awaited<ReturnType<typeof getAdminContentData>>['swatches'][number
 
 type SwatchFormState = {
   name: string
+  kind: 'texture' | 'solid_color'
   previewUrl: string
+  colorHex: string
   isActive: boolean
   displayOrder: number
 }
@@ -34,7 +37,9 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
 
   const defaultForm: SwatchFormState = {
     name: '',
+    kind: 'texture',
     previewUrl: '',
+    colorHex: '#f7f5f2',
     isActive: true,
     displayOrder: 0,
   }
@@ -50,7 +55,9 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
   function openEdit(item: Swatch) {
     setForm({
       name: item.name,
+      kind: item.colorHex && !item.previewUrl ? 'solid_color' : 'texture',
       previewUrl: item.previewUrl ?? '',
+      colorHex: item.colorHex ?? '#f7f5f2',
       isActive: item.isActive ?? true,
       displayOrder: item.displayOrder ?? 0,
     })
@@ -77,7 +84,8 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
         data: {
           id: editItem?.id,
           name: form.name,
-          previewUrl: form.previewUrl || null,
+          previewUrl: form.kind === 'texture' ? form.previewUrl || null : null,
+          colorHex: form.kind === 'solid_color' ? form.colorHex : null,
           isActive: form.isActive,
           displayOrder: form.displayOrder,
           customization: (editItem?.customization as Record<string, unknown>) ?? {},
@@ -85,6 +93,8 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
       })
       await router.invalidate()
       cancel()
+    } catch (err) {
+      setNameError(err instanceof Error ? err.message : 'Could not save')
     } finally {
       setIsPending(false)
     }
@@ -136,7 +146,7 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
         <div className="mb-6 rounded-xl border border-border bg-card p-6">
           <h3 className="mb-1 text-sm font-semibold text-foreground">Bulk Import Nod Designs</h3>
           <p className="mb-4 text-xs text-muted-foreground">
-            Each image creates an inactive nod design swatch. Edit each one to configure design settings before activating.
+            Each image becomes a paper texture senders can choose straight away.
           </p>
           {bulkPending ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10">
@@ -188,15 +198,50 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
                 className={inputClass}
               />
             </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-foreground" htmlFor="swatch-kind">Type *</label>
+              <select
+                id="swatch-kind"
+                value={form.kind}
+                onChange={(e) => setForm({ ...form, kind: e.target.value as SwatchFormState['kind'] })}
+                className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+              >
+                <option value="texture">Texture (image)</option>
+                <option value="solid_color">Solid colour</option>
+              </select>
+            </div>
+            {form.kind === 'solid_color' ? (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="swatch-hex">Colour *</label>
+                <div className="flex gap-2">
+                  <input
+                    type="color"
+                    aria-label="Pick a colour"
+                    value={HEX_COLOR_RE.test(form.colorHex) ? form.colorHex : '#f7f5f2'}
+                    onChange={(e) => setForm({ ...form, colorHex: e.target.value })}
+                    className="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-border bg-background p-0.5"
+                  />
+                  <input
+                    id="swatch-hex"
+                    value={form.colorHex}
+                    onChange={(e) => setForm({ ...form, colorHex: e.target.value })}
+                    placeholder="#f7f5f2"
+                    maxLength={7}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            ) : (
             <div className="col-span-2">
               <ImageUploader
-                label="Preview Image"
+                label="Texture image"
                 value={form.previewUrl}
                 onChange={(url) => setForm((prev) => ({ ...prev, previewUrl: url }))}
                 onName={(name) => setForm((prev) => ({ ...prev, name: prev.name || name }))}
                 folder="swatches"
               />
             </div>
+            )}
           </div>
           <div className="mt-4 flex items-center justify-between">
             <ToggleField
@@ -208,7 +253,7 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
               <Button variant="outline" onClick={cancel} disabled={isPending}>
                 Cancel
               </Button>
-              <Button onClick={handleSave} disabled={isPending || !form.name}>
+              <Button onClick={handleSave} disabled={isPending || !form.name || (form.kind === 'texture' ? !form.previewUrl : !HEX_COLOR_RE.test(form.colorHex))}>
                 {isPending ? 'Saving...' : 'Save'}
               </Button>
             </div>
@@ -278,6 +323,8 @@ function SwatchCard({
       <div className="relative h-36 bg-muted/50">
         {item.previewUrl ? (
           <img src={item.previewUrl} alt={item.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        ) : item.colorHex ? (
+          <div className="h-full w-full" style={{ backgroundColor: item.colorHex }} />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <span className="text-xs text-muted-foreground">No preview</span>

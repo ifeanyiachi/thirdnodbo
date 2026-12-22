@@ -3,6 +3,7 @@ import { useRouter } from '@tanstack/react-router'
 import { Loader2, Check } from 'lucide-react'
 import { saveDefaultDesignConfig } from '@/lib/admin-content.functions'
 import { Button } from '@/components/ui/button'
+import { HEX_COLOR_RE } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
 import type { getAdminContentData } from '@/lib/admin-content.functions'
@@ -27,10 +28,16 @@ export function DefaultDesignSection({
   const [fontId, setFontId] = useState(initialConfig.fontId ?? '')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+
+  // Only what senders can use.
+  const usableAssets = assets.filter((a) => a.isActive && (a.fileUrl || HEX_COLOR_RE.test(a.colorHex ?? '')))
+  const usableSwatches = swatches.filter((s) => s.isActive && (s.previewUrl || HEX_COLOR_RE.test(s.colorHex ?? '')))
 
   const handleSave = async () => {
     setSaving(true)
     setSaved(false)
+    setError('')
     try {
       await saveDefaultDesignConfig({
         data: {
@@ -42,8 +49,8 @@ export function DefaultDesignSection({
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
       router.invalidate()
-    } catch {
-      // ignore
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the defaults')
     } finally {
       setSaving(false)
     }
@@ -51,9 +58,12 @@ export function DefaultDesignSection({
 
   return (
     <div className="space-y-8">
-      <p className="text-sm text-muted-foreground">
-        Set the default background, nod swatch, and font. These are used when a nod has no custom design selected.
-      </p>
+      <div>
+        <h2 className="text-base font-semibold text-foreground">Default design</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Used when a nod has no theme of its own, and for any part a preset leaves on Default.
+        </p>
+      </div>
 
       {/* Default Background */}
       <div>
@@ -69,7 +79,7 @@ export function DefaultDesignSection({
           >
             None
           </button>
-          {assets.map((a) => (
+          {usableAssets.map((a) => (
             <button
               key={a.id}
               type="button"
@@ -113,7 +123,7 @@ export function DefaultDesignSection({
           >
             None
           </button>
-          {swatches.map((s) => (
+          {usableSwatches.map((s) => (
             <button
               key={s.id}
               type="button"
@@ -126,7 +136,7 @@ export function DefaultDesignSection({
               style={
                 s.previewUrl
                   ? { backgroundImage: `url(${s.previewUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-                  : { backgroundColor: '#f7f5f2' }
+                  : { backgroundColor: s.colorHex ?? '#f7f5f2' }
               }
             >
               {swatchId === s.id && (
@@ -153,7 +163,7 @@ export function DefaultDesignSection({
           >
             System default
           </button>
-          {fonts.map((f) => (
+          {fonts.filter((f) => f.isActive).map((f) => (
             <button
               key={f.id}
               type="button"
@@ -169,6 +179,7 @@ export function DefaultDesignSection({
         </div>
       </div>
 
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button onClick={handleSave} disabled={saving} className="gap-1.5">
         {saving ? (
           <><Loader2 className="size-3.5 animate-spin" /> Saving...</>

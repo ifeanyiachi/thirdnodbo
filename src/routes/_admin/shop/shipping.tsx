@@ -14,11 +14,13 @@ import {
 } from 'lucide-react'
 import {
   getAdminShippingData,
+  getNodCopyPrices,
   upsertAdminShippingZone,
   deleteAdminShippingZone,
   upsertAdminShippingRate,
   deleteAdminShippingRate,
 } from '@/lib/admin-shipping.functions'
+import { NodCopyPricesSection } from '@/components/admin/shop/nod-copy-prices-section'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -27,7 +29,10 @@ const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
 
 export const Route = createFileRoute('/_admin/shop/shipping')({
-  loader: () => getAdminShippingData(),
+  loader: async () => {
+    const [shipping, copyPrices] = await Promise.all([getAdminShippingData(), getNodCopyPrices()])
+    return { ...shipping, copyPrices }
+  },
   component: ShippingPage,
 })
 
@@ -91,7 +96,7 @@ const DEFAULT_RATE_FORM: RateFormState = {
 }
 
 function ShippingPage() {
-  const { zones, countries, rates } = Route.useLoaderData()
+  const { zones, countries, rates, copyPrices } = Route.useLoaderData()
   const router = useRouter()
   const [isAddingZone, setIsAddingZone] = useState(false)
   const [editZone, setEditZone] = useState<Zone | null>(null)
@@ -210,11 +215,12 @@ function ShippingPage() {
           Shipping
         </h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Configure shipping zones, countries, and rates
+          Configure nod copy prices, shipping zones, countries, and rates
         </p>
       </div>
 
       <div className="flex-1 px-8 py-6">
+        <NodCopyPricesSection prices={copyPrices} />
         {isAddingZone && (
           <div className="mb-6 rounded-xl border border-border bg-card p-6">
             <h3 className="mb-4 text-sm font-semibold text-foreground">

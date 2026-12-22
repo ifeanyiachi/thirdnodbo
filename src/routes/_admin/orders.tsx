@@ -35,7 +35,7 @@ export const Route = createFileRoute('/_admin/orders')({
 type OrderRow = Awaited<ReturnType<typeof getAdminOrders>>['orders'][number]
 type OrderDetail = Awaited<ReturnType<typeof getAdminOrderDetail>>
 type Address = Partial<
-  Record<'name' | 'line1' | 'line2' | 'city' | 'state' | 'postalCode' | 'country' | 'phone', string>
+  Record<'name' | 'address' | 'line1' | 'line2' | 'city' | 'state' | 'postalCode' | 'country' | 'phone', string>
 >
 
 function OrdersPage() {
@@ -509,7 +509,8 @@ function ShippingAddressSection({
       </h3>
       <div className="mt-2 rounded-lg bg-muted/50 p-3 text-xs text-foreground">
         {address.name && <p className="font-medium">{address.name}</p>}
-        {address.line1 && <p>{address.line1}</p>}
+        {/* The app saves the street as `address`; older orders used line1. */}
+        {(address.address ?? address.line1) && <p>{address.address ?? address.line1}</p>}
         {address.line2 && <p>{address.line2}</p>}
         <p>
           {[address.city, address.state, address.postalCode]
@@ -583,6 +584,8 @@ function LineItemCard({
   const itemName =
     item.itemType === 'gift_card'
       ? item.giftCardName ?? 'Gift Card'
+      : item.itemType === 'physical_nod'
+        ? 'Copy of the nod (see internal note)'
       : item.productName ?? 'Product'
 
   const itemSku =

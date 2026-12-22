@@ -3,6 +3,7 @@ import {
   getAdminContentData,
   getDefaultDesignConfig,
   getSuccessHeadings,
+  getThemePresets,
 } from '@/lib/admin-content.functions'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CountBadge } from '@/components/admin/count-badge'
@@ -11,22 +12,24 @@ import { NodSwatchesSection } from '@/components/admin/content/nod-swatches-sect
 import { FontsSection } from '@/components/admin/content/fonts-section'
 import { SuccessHeadingsSection } from '@/components/admin/content/success-headings-section'
 import { DefaultDesignSection } from '@/components/admin/content/default-design-section'
+import { ThemePresetsSection } from '@/components/admin/content/theme-presets-section'
 import { GroupCoverSection } from '@/components/admin/content/group-cover-section'
 
 export const Route = createFileRoute('/_admin/content')({
   loader: async () => {
-    const [contentData, headings, defaultDesign] = await Promise.all([
+    const [contentData, headings, defaultDesign, themePresets] = await Promise.all([
       getAdminContentData(),
       getSuccessHeadings(),
       getDefaultDesignConfig(),
+      getThemePresets(),
     ])
-    return { ...contentData, successHeadings: headings, defaultDesign }
+    return { ...contentData, successHeadings: headings, defaultDesign, themePresets }
   },
   component: ContentPage,
 })
 
 function ContentPage() {
-  const { assets, coverDesigns, swatches, fonts, successHeadings, defaultDesign } = Route.useLoaderData()
+  const { assets, coverDesigns, swatches, fonts, successHeadings, defaultDesign, themePresets } = Route.useLoaderData()
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
@@ -91,7 +94,8 @@ function ContentPage() {
             <SuccessHeadingsSection initialHeadings={successHeadings} />
           </TabsContent>
 
-          <TabsContent value="defaults">
+          <TabsContent value="defaults" className="space-y-10">
+            <ThemePresetsSection presets={themePresets} assets={assets} swatches={swatches} fonts={fonts} />
             <DefaultDesignSection
               assets={assets}
               swatches={swatches}
