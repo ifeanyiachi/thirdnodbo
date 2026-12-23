@@ -4,6 +4,7 @@ import { z } from 'zod/v4'
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
+import { withTransaction } from './db/transaction'
 import {
   products,
   productVariants,
@@ -210,7 +211,7 @@ export const upsertAdminProduct = createServerFn({ method: 'POST' })
 
     const { categoryIds, ...productData } = data
 
-    const result = await db.transaction(async (tx) => {
+    const result = await withTransaction(async (tx) => {
       let productId: string
 
       if (productData.id) {

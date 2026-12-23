@@ -6,6 +6,7 @@ import { z } from 'zod/v4'
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
+import { withTransaction } from './db/transaction'
 import { env } from './env'
 import {
   adminActionLogs,
@@ -421,7 +422,7 @@ export const adminAdjustCredit = createServerFn({ method: 'POST' })
       const maxBalance =
         (maxBalanceRow[0]?.value as { amount?: number })?.amount ?? 500_000
 
-      return await db.transaction(async (tx) => {
+      return await withTransaction(async (tx) => {
         const [wallet] = await tx
           .select()
           .from(storeCreditWallets)
@@ -464,7 +465,8 @@ export const adminAdjustCredit = createServerFn({ method: 'POST' })
           amount: String(data.amount),
           balanceAfter: String(newBalance),
           referenceType: 'admin',
-          referenceId: adminId,
+          // One per adjustment: references are unique. The audit log says which admin.
+          referenceId: crypto.randomUUID(),
           description: data.reason,
           expiresAt,
         })
@@ -479,7 +481,7 @@ export const adminAdjustCredit = createServerFn({ method: 'POST' })
         return { balance: newBalance }
       })
     } else {
-      return await db.transaction(async (tx) => {
+      return await withTransaction(async (tx) => {
         const [wallet] = await tx
           .select()
           .from(storeCreditWallets)
@@ -509,7 +511,8 @@ export const adminAdjustCredit = createServerFn({ method: 'POST' })
           amount: String(data.amount),
           balanceAfter: String(newBalance),
           referenceType: 'admin',
-          referenceId: adminId,
+          // One per adjustment: references are unique. The audit log says which admin.
+          referenceId: crypto.randomUUID(),
           description: data.reason,
         })
 
