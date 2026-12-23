@@ -1,175 +1,128 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { logAdminAction } from './admin-audit.functions'
 import { requireAdmin } from './auth.functions'
 import { getPlatformSettingValue, upsertPlatformSetting } from './services/platform-settings'
+import { groupDeliveryPrices, type CountryPrices } from './delivery-prices'
 import { db } from './db'
 import { shippingZones, shippingZoneCountries, shippingRates } from './db/schema'
 
-export const getAdminShippingData = createServerFn({ method: 'GET' }).handler(
-  async () => {
-    await requireAdmin()
+// Each price is a zone in the database: one country, and a state (none: every state without a
+// price of its own), and maybe an area of that state. Checkout reads the same rows
+// (src/lib/shipping-zones.ts in the main app).
 
-    const [zones, countries, rates] = await Promise.all([
-      db.select().from(shippingZones),
-      db.select().from(shippingZoneCountries),
-      db.select().from(shippingRates),
-    ])
-
-    return { zones, countries, rates }
-  },
-)
-
-const upsertZoneSchema = z.object({
-  id: z.uuid().optional(),
-  name: z.string().min(1).max(255),
-  isActive: z.boolean(),
-  countryCodes: z.array(z.string()),
+export const getDeliveryPrices = createServerFn({ method: 'GET' }).handler(async (): Promise<CountryPrices[]> => {
+  await requireAdmin()
+  const [zones, rates] = await Promise.all([
+    db
+      .select({
+        id: shippingZones.id,
+        country: shippingZoneCountries.countryCode,
+        states: shippingZones.states,
+        area: shippingZones.area,
+      })
+      .from(shippingZones)
+      .innerJoin(shippingZoneCountries, eq(shippingZoneCountries.zoneId, shippingZones.id))
+      .where(eq(shippingZones.isActive, true))
+      .orderBy(shippingZones.createdAt, shippingZones.id),
+    db.select().from(shippingRates).where(eq(shippingRates.isActive, true)).orderBy(shippingRates.price),
+  ])
+  return groupDeliveryPrices(zones, rates)
 })
 
-export const upsertAdminShippingZone = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => upsertZoneSchema.parse(input))
+const rateSchema = z
+  .object({
+    price: z.string().regex(/^\d{1,8}(\.\d{1,2})?$/, 'Enter prices as numbers, like 3500'),
+    daysMin: z.int().min(0).max(365).nullable(),
+    daysMax: z.int().min(0).max(365).nullable(),
+  })
+  .refine((r) => r.daysMin === null || r.daysMax === null || r.daysMax >= r.daysMin, 'Enter days from low to high, like 1–2')
+
+const placeSchema = z.object({
+  /** Null: the whole state, or anywhere else in it when other places name areas. */
+  area: z.string().trim().min(1).max(100).nullable(),
+  standard: rateSchema,
+  express: rateSchema.nullable(),
+})
+
+const countrySchema = z.string().regex(/^[A-Z]{2}$/)
+const stateSchema = z.string().trim().min(1).max(80).nullable()
+
+const savePricesSchema = z
+  .object({ country: countrySchema, state: stateSchema, places: z.array(placeSchema).min(1).max(100) })
+  .refine((d) => d.state !== null || (d.places.length === 1 && d.places[0]!.area === null), 'Only a state can have areas')
+  .refine(
+    (d) => new Set(d.places.map((p) => p.area?.toLowerCase() ?? '')).size === d.places.length,
+    'Two areas have the same name',
+  )
+
+/** The zones holding a state's prices (or, with no state, the price for all other states). */
+async function findZoneIds(country: string, state: string | null) {
+  const zones = await db
+    .select({ id: shippingZones.id, states: shippingZones.states })
+    .from(shippingZones)
+    .innerJoin(shippingZoneCountries, eq(shippingZoneCountries.zoneId, shippingZones.id))
+    .where(eq(shippingZoneCountries.countryCode, country))
+  return zones
+    .filter((zone) =>
+      state === null ? !zone.states?.length : zone.states?.some((s) => s.toLowerCase() === state.toLowerCase()),
+    )
+    .map((zone) => zone.id)
+}
+
+/** Replaces everything priced for a state (or for all other states) with these prices. */
+export const saveDeliveryPrices = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => {
+    const parsed = savePricesSchema.safeParse(input)
+    if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Check the prices')
+    return parsed.data
+  })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
+    const oldIds = await findZoneIds(data.country, data.state)
+    const places = data.places.map((place) => ({ ...place, zoneId: crypto.randomUUID() }))
 
-    const result = await db.transaction(async (tx) => {
-      let zoneId: string
+    // One atomic batch: the neon-http driver has no interactive transactions. Deleting a zone
+    // deletes its country and rates with it.
+    await db.batch([
+      db.delete(shippingZones).where(inArray(shippingZones.id, oldIds)),
+      db.insert(shippingZones).values(
+        places.map(({ zoneId, area }) => ({
+          id: zoneId,
+          name: [data.state ?? 'All other states', area].filter(Boolean).join(', ').slice(0, 100),
+          states: data.state === null ? null : [data.state],
+          area,
+        })),
+      ),
+      db.insert(shippingZoneCountries).values(places.map(({ zoneId }) => ({ zoneId, countryCode: data.country }))),
+      db.insert(shippingRates).values(
+        places.flatMap(({ zoneId, standard, express }) =>
+          [{ name: 'Standard', rate: standard }, { name: 'Express', rate: express }].flatMap(({ name, rate }) =>
+            rate
+              ? [{ zoneId, name, price: rate.price, estimatedDaysMin: rate.daysMin, estimatedDaysMax: rate.daysMax }]
+              : [],
+          ),
+        ),
+      ),
+    ])
 
-      if (data.id) {
-        await tx
-          .update(shippingZones)
-          .set({
-            name: data.name,
-            isActive: data.isActive,
-            updatedAt: new Date(),
-          })
-          .where(eq(shippingZones.id, data.id))
-
-        zoneId = data.id
-
-        await tx
-          .delete(shippingZoneCountries)
-          .where(eq(shippingZoneCountries.zoneId, zoneId))
-      } else {
-        const [row] = await tx
-          .insert(shippingZones)
-          .values({
-            name: data.name,
-            isActive: data.isActive,
-          })
-          .returning({ id: shippingZones.id })
-
-        zoneId = row.id
-      }
-
-      if (data.countryCodes.length > 0) {
-        await tx.insert(shippingZoneCountries).values(
-          data.countryCodes.map((code) => ({
-            zoneId,
-            countryCode: code,
-          })),
-        )
-      }
-
-      return { id: zoneId }
+    await logAdminAction(userId, 'save_delivery_prices', 'shipping_zone', undefined, {
+      country: data.country,
+      state: data.state,
+      places: data.places,
     })
-
-    await logAdminAction(userId, data.id ? 'update_shipping_zone' : 'create_shipping_zone', 'shipping_zone', result.id)
-
-    return result
-  })
-
-const deleteZoneSchema = z.uuid()
-
-export const deleteAdminShippingZone = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => deleteZoneSchema.parse(input))
-  .handler(async ({ data: zoneId }) => {
-    const { userId } = await requireAdmin('admin')
-
-    await db.delete(shippingZones).where(eq(shippingZones.id, zoneId))
-
-    await logAdminAction(userId, 'delete_shipping_zone', 'shipping_zone', zoneId)
-
     return { ok: true }
   })
 
-const upsertRateSchema = z
-  .object({
-    id: z.uuid().optional(),
-    zoneId: z.uuid(),
-    name: z.string().min(1).max(100),
-    minWeightGrams: z.int().min(0).default(0),
-    maxWeightGrams: z.int().min(0).nullable().optional(),
-    price: z.string().regex(/^\d+(\.\d{1,2})?$/),
-    currencyCode: z.string().min(1).max(3),
-    estimatedDaysMin: z.int().min(0).nullable().optional(),
-    estimatedDaysMax: z.int().min(0).nullable().optional(),
-    isActive: z.boolean(),
-  })
-  .refine(
-    (d) => d.maxWeightGrams == null || d.maxWeightGrams >= d.minWeightGrams,
-    { message: 'maxWeightGrams must be >= minWeightGrams' },
-  )
-
-export const upsertAdminShippingRate = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => upsertRateSchema.parse(input))
+/** Removes a state's own prices, so it takes the price for all other states. */
+export const removeDeliveryPrices = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => z.object({ country: countrySchema, state: stateSchema }).parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
-
-    if (data.id) {
-      await db
-        .update(shippingRates)
-        .set({
-          zoneId: data.zoneId,
-          name: data.name,
-          minWeightGrams: data.minWeightGrams,
-          maxWeightGrams: data.maxWeightGrams ?? null,
-          price: data.price,
-          currencyCode: data.currencyCode,
-          estimatedDaysMin: data.estimatedDaysMin ?? null,
-          estimatedDaysMax: data.estimatedDaysMax ?? null,
-          isActive: data.isActive,
-          updatedAt: new Date(),
-        })
-        .where(eq(shippingRates.id, data.id))
-
-      await logAdminAction(userId, 'update_shipping_rate', 'shipping_rate', data.id)
-
-      return { id: data.id }
-    }
-
-    const [row] = await db
-      .insert(shippingRates)
-      .values({
-        zoneId: data.zoneId,
-        name: data.name,
-        minWeightGrams: data.minWeightGrams,
-        maxWeightGrams: data.maxWeightGrams ?? null,
-        price: data.price,
-        currencyCode: data.currencyCode,
-        estimatedDaysMin: data.estimatedDaysMin ?? null,
-        estimatedDaysMax: data.estimatedDaysMax ?? null,
-        isActive: data.isActive,
-      })
-      .returning({ id: shippingRates.id })
-
-    await logAdminAction(userId, 'create_shipping_rate', 'shipping_rate', row.id)
-
-    return { id: row.id }
-  })
-
-const deleteRateSchema = z.uuid()
-
-export const deleteAdminShippingRate = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => deleteRateSchema.parse(input))
-  .handler(async ({ data: rateId }) => {
-    const { userId } = await requireAdmin('admin')
-
-    await db.delete(shippingRates).where(eq(shippingRates.id, rateId))
-
-    await logAdminAction(userId, 'delete_shipping_rate', 'shipping_rate', rateId)
-
+    const ids = await findZoneIds(data.country, data.state)
+    if (ids.length > 0) await db.delete(shippingZones).where(inArray(shippingZones.id, ids))
+    await logAdminAction(userId, 'remove_delivery_prices', 'shipping_zone', undefined, data)
     return { ok: true }
   })
 

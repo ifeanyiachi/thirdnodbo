@@ -35,7 +35,7 @@ export const Route = createFileRoute('/_admin/orders')({
 type OrderRow = Awaited<ReturnType<typeof getAdminOrders>>['orders'][number]
 type OrderDetail = Awaited<ReturnType<typeof getAdminOrderDetail>>
 type Address = Partial<
-  Record<'name' | 'address' | 'line1' | 'line2' | 'city' | 'state' | 'postalCode' | 'country' | 'phone', string>
+  Record<'name' | 'address' | 'line1' | 'line2' | 'city' | 'area' | 'state' | 'postalCode' | 'country' | 'phone', string>
 >
 
 function OrdersPage() {
@@ -513,7 +513,7 @@ function ShippingAddressSection({
         {(address.address ?? address.line1) && <p>{address.address ?? address.line1}</p>}
         {address.line2 && <p>{address.line2}</p>}
         <p>
-          {[address.city, address.state, address.postalCode]
+          {[address.city, address.area, address.state, address.postalCode]
             .filter(Boolean)
             .join(', ')}
         </p>

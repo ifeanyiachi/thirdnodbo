@@ -8,7 +8,7 @@ const COPIES = [
   { key: 'handwritten', label: 'Handwritten copy' },
 ] as const
 
-/** Prices for the paper copy a sender can add to a nod. Delivery comes from the zones below. */
+/** Prices for the paper copy a sender can add to a nod. Delivery comes from the prices below. */
 export function NodCopyPricesSection({ prices }: { prices: NodCopyPrices }) {
   const router = useRouter()
   const [form, setForm] = useState({ printed: prices.printed ?? '', handwritten: prices.handwritten ?? '' })
@@ -33,7 +33,7 @@ export function NodCopyPricesSection({ prices }: { prices: NodCopyPrices }) {
     <form onSubmit={handleSave} className="mb-8 rounded-xl border border-border bg-card p-6">
       <h2 className="text-sm font-semibold text-foreground">Nod copies</h2>
       <p className="mt-0.5 text-sm text-muted-foreground">
-        What senders pay for a paper copy of their nod. Delivery is added from the zones below. Leave a price empty to stop offering that copy.
+        What senders pay for a paper copy of their nod. Delivery is added from the prices below. Leave a price empty to stop offering that copy.
       </p>
       <div className="mt-4 flex flex-wrap items-end gap-4">
         {COPIES.map(({ key, label }) => (

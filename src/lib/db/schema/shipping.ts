@@ -2,6 +2,7 @@ import {
   pgTable,
   uuid,
   varchar,
+  text,
   boolean,
   decimal,
   integer,
@@ -13,6 +14,10 @@ import {
 export const shippingZones = pgTable('shipping_zones', {
   id: uuid().primaryKey().defaultRandom(),
   name: varchar({ length: 100 }).notNull(),
+  /** The state this price is for. Null: every state without a price of its own. */
+  states: text().array(),
+  /** An area of that state. Null: the whole state, or anywhere else in it when it has areas. */
+  area: varchar({ length: 100 }),
   isActive: boolean('is_active').default(true),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
