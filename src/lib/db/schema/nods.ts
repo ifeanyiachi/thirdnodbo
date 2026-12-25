@@ -29,6 +29,8 @@ export const nods = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     senderId: uuid('sender_id').references(() => users.id),
+    /** Who it's from when no user sent it (nods the admin panel sends from Thirdnod). */
+    senderName: varchar('sender_name', { length: 100 }),
     groupNodId: uuid('group_nod_id').references(() => groupNods.id, {
       onDelete: 'cascade',
     }),

@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState, useCallback } from 'react'
 import {
   Search,
@@ -8,9 +8,11 @@ import {
   EyeOff,
   Trash2,
   ExternalLink,
+  Send,
 } from 'lucide-react'
 import { getAdminNods, updateNodStatus } from '@/lib/admin-nods.functions'
 import { cn, formatRelativeDate } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/_admin/nods')({
   loader: () => getAdminNods({ data: {} }),
@@ -21,6 +23,7 @@ type NodRow = Awaited<ReturnType<typeof getAdminNods>>['nods'][number]
 
 function AdminNodsPage() {
   const initialData = Route.useLoaderData()
+  const { user } = Route.useRouteContext()
 
   const [nodsList, setNodsList] = useState<NodRow[]>(initialData.nods)
   const [total, setTotal] = useState(initialData.total)
@@ -85,6 +88,12 @@ function AdminNodsPage() {
             {total}
           </span>
         </div>
+        {user.adminRole !== 'support_agent' && (
+          <Button nativeButton={false} render={<Link to="/send-nods" />}>
+            <Send />
+            Send nods
+          </Button>
+        )}
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -180,7 +189,7 @@ function NodRowItem({ nod, expanded, onToggle }: { nod: NodRow; expanded: boolea
           {nod.summary || 'Untitled nod'}
         </p>
         <p className="truncate text-xs text-muted-foreground">
-          From {nod.senderName ?? 'Unknown'} ({nod.senderEmail ?? ''})
+          From {nod.senderName ?? 'Unknown'} {nod.senderEmail && `(${nod.senderEmail})`}
         </p>
       </div>
 

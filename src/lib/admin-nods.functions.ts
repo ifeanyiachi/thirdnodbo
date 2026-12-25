@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, desc, count, and, isNull, ilike, or } from 'drizzle-orm'
+import { eq, desc, count, and, isNull, ilike, or, sql } from 'drizzle-orm'
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
@@ -38,7 +38,7 @@ export const getAdminNods = createServerFn({ method: 'GET' })
           id: nods.id,
           summary: nods.summary,
           status: nods.status,
-          senderName: users.name,
+          senderName: sql<string | null>`coalesce(${users.name}, ${nods.senderName})`,
           senderEmail: users.email,
           hiddenFromWall: nods.hiddenFromWall,
           createdAt: nods.createdAt,

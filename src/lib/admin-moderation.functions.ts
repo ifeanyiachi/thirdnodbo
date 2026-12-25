@@ -37,7 +37,7 @@ export const getFlaggedNods = createServerFn({ method: 'GET' })
           nodSummary: nods.summary,
           nodMessage: nods.messageBody,
           nodStatus: nods.status,
-          senderName: sql<string>`sender.name`.as('sender_name'),
+          senderName: sql<string>`coalesce(sender.name, ${nods.senderName})`.as('sender_name'),
           senderId: nods.senderId,
           recipientName: nodRecipients.recipientName,
         })

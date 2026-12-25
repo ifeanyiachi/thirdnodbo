@@ -76,12 +76,15 @@ export function ThemePreview({
   paper,
   font,
   compact,
+  message,
 }: {
   background: Asset | null | undefined
   paper: Swatch | null | undefined
   font: Font | null | undefined
   /** A small tile for the preset list. */
   compact?: boolean
+  /** Shown instead of the sample text. */
+  message?: string
 }) {
   useFontFace(font)
   return (
@@ -92,6 +95,8 @@ export function ThemePreview({
       >
         {compact ? (
           'Thank you for always showing up.'
+        ) : message ? (
+          <p className="whitespace-pre-wrap break-words">{message}</p>
         ) : (
           <>
             <p>Dear Ada,</p>

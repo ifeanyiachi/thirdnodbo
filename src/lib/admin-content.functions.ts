@@ -6,7 +6,7 @@ import { designAssets, fonts, nodSwatches, platformSettings, assetTypeEnum } fro
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { HEX_COLOR_RE } from './constants'
-import { usableBackground, usablePaper } from './theme-assets'
+import { assertUsableTheme } from './theme-assets'
 import { upsertPlatformSetting, getPlatformSettingValue } from './services/platform-settings'
 
 const assetTypeSchema = z.enum(assetTypeEnum.enumValues)
@@ -299,25 +299,6 @@ export const saveSuccessHeadings = createServerFn({ method: 'POST' })
     await logAdminAction(userId, 'update_success_headings', 'platform_setting', undefined, { count: data.headings.length })
     return { ok: true }
   })
-
-/** Throws when a chosen background, paper or font isn't one senders can use. */
-async function assertUsableTheme(theme: { backgroundId?: string | null; swatchId?: string | null; fontId?: string | null }) {
-  if (theme.backgroundId) {
-    const [row] = await db.select({ id: designAssets.id }).from(designAssets)
-      .where(and(eq(designAssets.id, theme.backgroundId), usableBackground)).limit(1)
-    if (!row) throw new Error('That background is not active')
-  }
-  if (theme.swatchId) {
-    const [row] = await db.select({ id: nodSwatches.id }).from(nodSwatches)
-      .where(and(eq(nodSwatches.id, theme.swatchId), usablePaper)).limit(1)
-    if (!row) throw new Error('That nod paper is not active')
-  }
-  if (theme.fontId) {
-    const [row] = await db.select({ id: fonts.id }).from(fonts)
-      .where(and(eq(fonts.id, theme.fontId), eq(fonts.isActive, true))).limit(1)
-    if (!row) throw new Error('That font is not active')
-  }
-}
 
 // -- Theme presets -----------------------------------------------------------
 
