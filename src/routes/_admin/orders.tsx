@@ -146,11 +146,8 @@ function OrdersPage() {
         o.id === detail.order.id
           ? {
               ...o,
-              status: type === 'full' ? ('refunded' as const) : o.status,
-              paymentStatus:
-                type === 'full'
-                  ? ('refunded' as const)
-                  : ('partially_refunded' as const),
+              status: refreshed.order.status,
+              paymentStatus: refreshed.order.paymentStatus,
             }
           : o,
       ),
