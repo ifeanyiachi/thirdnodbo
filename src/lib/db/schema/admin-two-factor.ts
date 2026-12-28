@@ -18,7 +18,8 @@ export const adminTwoFactor = pgTable('admin_two_factor', {
 
 /**
  * Sessions that passed a code check on the admin site. The main app shares accounts, sessions and
- * the signing key but asks for no code, so a session without a row here gets no admin access.
+ * the signing key but asks for no code, so for an admin with an authenticator, a session without a row here gets
+ * no admin access.
  */
 export const adminSessionChecks = pgTable('admin_session_checks', {
   sessionId: uuid('session_id')

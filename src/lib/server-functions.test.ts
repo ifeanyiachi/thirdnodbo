@@ -4,14 +4,14 @@ import { createUser, signInAs, signOutLocally } from '@/test/auth'
 import { createTables, testDb } from '@/test/db'
 import { requestHeaders } from '@/test/request'
 import { CODE_REQUIRED } from './constants'
-import { adminSessionChecks } from './db/schema'
+import { adminSessionChecks, adminTwoFactor, users } from './db/schema'
 import { hasRoleAtLeast, type AdminRole } from './roles'
 
 // Every server function is a public endpoint, whether or not a page uses it. Each one must
 // be listed here under the lowest role that may call it.
 const PUBLIC = ['getAdminSession', 'getLoginStep']
-// The sign-in steps between the password and the code. They need a password session only.
-const AFTER_PASSWORD = ['startAuthenticatorSetup', 'confirmAuthenticatorSetup', 'submitAuthenticatorCode']
+// The step between the password and the code. It needs a password session only.
+const AFTER_PASSWORD = ['submitAuthenticatorCode']
 const LOWEST_ROLE: Record<AdminRole, string[]> = {
   super_admin: [
     'saveSmtpConfig', 'deleteSmtpConfig', 'testSmtpConnection', 'updatePlatformSetting',
@@ -49,7 +49,9 @@ const LOWEST_ROLE: Record<AdminRole, string[]> = {
     // Changes
     'reviewFlagReport', 'updateUserStatus', 'updateOrderNotes', 'removeWishlistItem', 'deactivateWishlist',
     'upsertAdminInternalNote', 'deleteAdminInternalNote',
+    'startAuthenticatorSetup', 'confirmAuthenticatorSetup', 'turnOffAuthenticator',
     // Reads
+    'getMyAuthenticator',
     'getAdminAiSettings', 'getAiUsageStats',
     'getUserGrowthData', 'getNodActivityData', 'getRevenueData', 'getTopSearchQueries',
     'getGeographicDistribution', 'getAnalyticsSummary',
@@ -92,7 +94,7 @@ let passwordOnly: Headers
 const NEEDS_RECENT_CODE = [
   'initiateRefund', 'adminGrantCredit', 'adminAdjustCredit', 'updateStoreCreditSettings', 'upsertAdminProvider',
   'updateUserAdminRole', 'resetAuthenticator', 'saveSmtpConfig', 'deleteSmtpConfig', 'saveCronConnection',
-  'deleteCronConnection',
+  'deleteCronConnection', 'turnOffAuthenticator',
 ]
 
 beforeAll(async () => {
@@ -107,7 +109,15 @@ beforeAll(async () => {
   }
   await signInAs((await createUser({ adminRole: 'super_admin' })).email, undefined, { code: false })
   passwordOnly = requestHeaders.current
+  // Everyone here has an authenticator, so a session needs a code check.
+  for (const { id } of await testDb.select({ id: users.id }).from(users)) await turnOn(id)
 })
+
+const turnOn = (userId: string) =>
+  testDb
+    .insert(adminTwoFactor)
+    .values({ userId, secret: 'A'.repeat(32), confirmedAt: new Date() })
+    .onConflictDoUpdate({ target: adminTwoFactor.userId, set: { confirmedAt: new Date() } })
 
 /** Calls the handler with no input and returns the refusal, if that is what stopped it. */
 async function refusal(name: string): Promise<string | null> {
@@ -148,6 +158,8 @@ describe('server functions', () => {
   })
 
   it('ask for a recent code before money, roles and secrets, and nothing else', async () => {
+    // The tests above turned some of these off by calling turnOffAuthenticator.
+    for (const { id } of await testDb.select({ id: users.id }).from(users)) await turnOn(id)
     await testDb.update(adminSessionChecks).set({ codeAt: sql`now() - interval '11 minutes'` })
     requestHeaders.current = signedIn.super_admin
     const asked: string[] = []

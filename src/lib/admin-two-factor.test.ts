@@ -6,9 +6,11 @@ import { requestHeaders } from '@/test/request'
 import {
   confirmAuthenticatorSetup,
   getLoginStep,
+  getMyAuthenticator,
   resetAuthenticator,
   startAuthenticatorSetup,
   submitAuthenticatorCode,
+  turnOffAuthenticator,
 } from './admin-two-factor.functions'
 import { requireAdmin } from './admin-session'
 import { getAdminSession } from './auth.functions'
@@ -63,27 +65,52 @@ describe('codes', () => {
 })
 
 describe('signing in', () => {
-  it('asks a new admin to set up an app, and gives no access until they do', async () => {
+  it('needs only a password until the admin turns the app on', async () => {
     const user = await createUser({ adminRole: 'super_admin' })
-    expect(await getLoginStep()).not.toBe('done')
     await passwordOnly(user.email)
-    expect(await getLoginStep()).toBe('setup')
+    expect(await getLoginStep()).toBe('done')
+    expect(await getMyAuthenticator()).toEqual({ on: false, backupCodesLeft: 0 })
+    await requireAdmin('super_admin', { recentCode: true })
+    await testDb.update(sessions).set({ createdAt: new Date(Date.now() - 12 * 3_600_000 - 1000) }).where(eq(sessions.userId, user.id))
+    expect(await getLoginStep()).toBe('password')
     expect(await getAdminSession()).toBeNull()
+  })
+
+  it('turns the app on only after a correct code, and stores no secret in the clear', async () => {
+    const user = await createUser({ adminRole: 'support_agent' })
+    await passwordOnly(user.email)
+    const otherDevice = requestHeaders.current
+    await passwordOnly(user.email)
 
     const { secret, uri } = await startAuthenticatorSetup()
     expect(uri).toMatch(/^otpauth:\/\/totp\/Thirdnod%20Admin/)
     expect(new URL(uri).searchParams.get('secret')).toBe(secret)
     await expect(confirmAuthenticatorSetup({ data: { code: wrongCode(secret) } })).rejects.toThrow('not right')
-    expect(await getAdminSession()).toBeNull()
+    expect(await getMyAuthenticator()).toMatchObject({ on: false })
 
     const { backupCodes } = await confirmAuthenticatorSetup({ data: { code: totpCode(secret, currentStep()) } })
     expect(new Set(backupCodes).size).toBe(10)
-    expect(await getLoginStep()).toBe('done')
-    expect(await getAdminSession()).not.toBeNull()
+    expect(await getMyAuthenticator()).toEqual({ on: true, backupCodesLeft: 10 })
+    // Sessions that were already open now need a code too.
+    requestHeaders.current = otherDevice
+    expect(await getLoginStep()).toBe('code')
+    expect(await getAdminSession()).toBeNull()
 
     const [stored] = await testDb.execute(sql`select * from admin_two_factor where user_id = ${user.id}`).then((r) => r.rows)
     expect(JSON.stringify(stored)).not.toContain(secret)
     for (const c of backupCodes) expect(JSON.stringify(stored)).not.toContain(c.replaceAll('-', ''))
+  })
+
+  it('needs a recent code to turn the app off', async () => {
+    const { code, user } = await enrolled('support_agent')
+    await expect(turnOffAuthenticator()).rejects.toThrow('Unauthorized')
+    await submit(code())
+    await testDb.update(adminSessionChecks).set({ codeAt: sql`now() - interval '11 minutes'` })
+    await expect(turnOffAuthenticator()).rejects.toThrow(CODE_REQUIRED)
+    await testDb.update(adminSessionChecks).set({ codeAt: sql`now()` })
+    await turnOffAuthenticator()
+    await passwordOnly(user.email)
+    expect(await getLoginStep()).toBe('done')
   })
 
   it('needs a code after the password, and accepts each code once', async () => {
@@ -111,10 +138,13 @@ describe('signing in', () => {
   })
 
   it('does not let a password alone replace the app', async () => {
-    const { user } = await enrolled()
-    const before = await testDb.select().from(adminTwoFactor).where(eq(adminTwoFactor.userId, user.id))
+    const { user, code } = await enrolled()
+    const row = () => testDb.select({ secret: adminTwoFactor.secret }).from(adminTwoFactor).where(eq(adminTwoFactor.userId, user.id))
+    const before = await row()
+    await expect(startAuthenticatorSetup()).rejects.toThrow('Unauthorized')
+    await submit(code())
     await expect(startAuthenticatorSetup()).rejects.toThrow('already set up')
-    expect(await testDb.select().from(adminTwoFactor).where(eq(adminTwoFactor.userId, user.id))).toEqual(before)
+    expect(await row()).toEqual(before)
   })
 
   it('accepts each backup code once, however it is typed, and logs it', async () => {
@@ -171,7 +201,7 @@ describe('an open session', () => {
   })
 })
 
-it('a reset signs the admin out and makes them set up again', async () => {
+it('a reset signs the admin out, and they need only a password again', async () => {
   const target = await enrolled('admin')
   await submit(target.code())
   const targetHeaders = requestHeaders.current
@@ -181,5 +211,5 @@ it('a reset signs the admin out and makes them set up again', async () => {
   requestHeaders.current = targetHeaders
   expect(await getLoginStep()).toBe('password')
   await passwordOnly(target.user.email)
-  expect(await getLoginStep()).toBe('setup')
+  expect(await getLoginStep()).toBe('done')
 })

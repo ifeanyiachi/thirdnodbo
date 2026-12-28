@@ -122,19 +122,11 @@ function AdminUsersPage() {
   }
 
   const handleResetAuthenticator = async (userId: string) => {
-    const isSelf = userId === adminUser.id
-    const question = isSelf
-      ? 'Reset your own authenticator app? You will be signed out and set it up again when you sign in.'
-      : 'Reset this admin’s authenticator app? They will be signed out and set it up again when they sign in.'
-    if (!confirm(question)) return
+    if (!confirm('Reset this admin’s authenticator app? They will be signed out, and need only a password until they set up a new one.')) return
     try {
       await withCode(() => resetAuthenticator({ data: { userId } }))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not reset the authenticator app')
-      return
-    }
-    if (isSelf) {
-      window.location.href = '/login'
       return
     }
     toast.success('Authenticator app reset')
@@ -406,7 +398,7 @@ function UserDetailPanel({
                 </select>
               </label>
             </div>
-            {caller.adminRole === 'super_admin' && authenticatorOn && (
+            {canChangeRole && authenticatorOn && (
               <button
                 type="button"
                 onClick={() => onResetAuthenticator(user.id)}

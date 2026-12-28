@@ -27,16 +27,16 @@ async function limitGuesses(userId: string) {
 const forgetGuesses = (userId: string) =>
   Promise.all(CODE_LIMITS.map((limit) => clearRateLimit(limit.name, userId)))
 
-export async function isTwoFactorOn(userId: string): Promise<boolean> {
+export async function getTwoFactorStatus(userId: string) {
   const [row] = await db
-    .select({ userId: adminTwoFactor.userId })
+    .select({ backupCodes: adminTwoFactor.backupCodes })
     .from(adminTwoFactor)
     .where(and(eq(adminTwoFactor.userId, userId), isNotNull(adminTwoFactor.confirmedAt)))
     .limit(1)
-  return !!row
+  return { on: !!row, backupCodesLeft: row?.backupCodes.length ?? 0 }
 }
 
-/** Makes a new secret. Refused once an authenticator is on, or a stolen password could replace it. */
+/** Makes a new secret. Refused while an authenticator is on: turning it off first needs a code. */
 export async function startSetup(userId: string, email: string) {
   const secret = toBase32(randomBytes(20))
   const [row] = await db

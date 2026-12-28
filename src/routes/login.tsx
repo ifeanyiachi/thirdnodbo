@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { CodeStep, SetupStep } from '@/components/admin/login-code-steps'
+import { CodeStep } from '@/components/admin/authenticator-steps'
 import { getLoginStep } from '@/lib/admin-two-factor.functions'
 import { signIn, signOut } from '@/lib/auth-client'
 
@@ -16,7 +16,6 @@ export const Route = createFileRoute('/login')({
 const STEP_TEXT = {
   password: 'Sign in with your admin account',
   code: 'Enter the code from your authenticator app',
-  setup: 'Protect your account',
 }
 
 function LoginPage() {
@@ -41,9 +40,8 @@ function LoginPage() {
 
         {step === 'password' && <PasswordStep onDone={nextStep} />}
         {step === 'code' && <CodeStep onDone={goToDashboard} />}
-        {step === 'setup' && <SetupStep onDone={goToDashboard} />}
 
-        {step !== 'password' && (
+        {step === 'code' && (
           <button
             type="button"
             onClick={() => signOut().then(nextStep)}

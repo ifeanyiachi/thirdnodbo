@@ -60,7 +60,7 @@ export function CodeStep({ onDone }: { onDone: () => void }) {
   )
 }
 
-export function SetupStep({ onDone }: { onDone: () => void }) {
+export function SetupSteps({ onDone }: { onDone: () => void }) {
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null)
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null)
   const [code, setCode] = useState('')
@@ -93,8 +93,7 @@ export function SetupStep({ onDone }: { onDone: () => void }) {
       <div className="space-y-4">
         <ErrorBox message={error} />
         <p className="text-sm text-muted-foreground">
-          Admin accounts need a code from an authenticator app as well as a password. Install one on your phone first,
-          such as Google Authenticator or Microsoft Authenticator.
+          Install an authenticator app on your phone first, such as Google Authenticator or Microsoft Authenticator.
         </p>
         <button
           type="button"

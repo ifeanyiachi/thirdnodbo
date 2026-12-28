@@ -4,7 +4,7 @@ import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import { users, nods, nodRecipients, flagReports } from './db/schema'
-import { isTwoFactorOn } from './services/admin-two-factor'
+import { getTwoFactorStatus } from './services/admin-two-factor'
 import { setUserStatus, type UserStatus } from './services/user-status'
 import { escapeLike } from './utils'
 
@@ -143,7 +143,7 @@ export const getAdminUser = createServerFn({ method: 'GET' })
         .innerJoin(nods, eq(nods.id, flagReports.nodId))
         .where(eq(nods.senderId, userId))
         .then((r) => r[0]?.value ?? 0),
-      isTwoFactorOn(userId),
+      getTwoFactorStatus(userId).then((status) => status.on),
     ])
 
     return { user, recentNods, flagCount, authenticatorOn }

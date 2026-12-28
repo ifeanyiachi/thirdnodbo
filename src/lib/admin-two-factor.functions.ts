@@ -5,53 +5,60 @@ import { logAdminAction } from './admin-audit.functions'
 import { readAdminSession, requireAdmin } from './admin-session'
 import { db } from './db'
 import { adminTwoFactor, sessions } from './db/schema'
-import { confirmSetup, consumeCode, isTwoFactorOn, markSessionChecked, startSetup } from './services/admin-two-factor'
+import { confirmSetup, consumeCode, getTwoFactorStatus, markSessionChecked, startSetup } from './services/admin-two-factor'
 
 const codeSchema = z.object({ code: z.string().trim().min(6).max(40) })
 
-/** For the sign-in steps only: the password was right, but maybe no code was given yet. */
-async function requirePasswordSession() {
-  const session = await readAdminSession()
-  if (!session) throw new Error('Unauthorized')
-  return session
-}
-
 export const getLoginStep = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<'password' | 'setup' | 'code' | 'done'> => {
+  async (): Promise<'password' | 'code' | 'done'> => {
     const session = await readAdminSession()
-    if (!session) return 'password'
-    if (session.codeOk) return 'done'
-    return (await isTwoFactorOn(session.user.id)) ? 'code' : 'setup'
+    if (session?.codeOk) return 'done'
+    return session?.twoFactorOn ? 'code' : 'password'
   },
 )
 
+export const getMyAuthenticator = createServerFn({ method: 'GET' }).handler(async () => {
+  const { userId } = await requireAdmin('support_agent')
+  return getTwoFactorStatus(userId)
+})
+
 export const startAuthenticatorSetup = createServerFn({ method: 'POST' }).handler(async () => {
-  const { user } = await requirePasswordSession()
-  return startSetup(user.id, user.email)
+  const { userId, email } = await requireAdmin('support_agent')
+  return startSetup(userId, email)
 })
 
 export const confirmAuthenticatorSetup = createServerFn({ method: 'POST' })
   .validator((input: unknown) => codeSchema.parse(input))
   .handler(async ({ data }) => {
-    const { user, sessionId } = await requirePasswordSession()
-    const backupCodes = await confirmSetup(user.id, data.code)
+    const { userId, sessionId } = await requireAdmin('support_agent')
+    const backupCodes = await confirmSetup(userId, data.code)
     await markSessionChecked(sessionId)
-    await logAdminAction(user.id, 'set_up_authenticator', 'user', user.id)
+    await logAdminAction(userId, 'set_up_authenticator', 'user', userId)
     return { backupCodes }
   })
+
+export const turnOffAuthenticator = createServerFn({ method: 'POST' }).handler(async () => {
+  const { userId } = await requireAdmin('support_agent', { recentCode: true })
+  await db.delete(adminTwoFactor).where(eq(adminTwoFactor.userId, userId))
+  await logAdminAction(userId, 'turn_off_authenticator', 'user', userId)
+  return { ok: true }
+})
 
 /** Finishes sign-in, and confirms sensitive actions later in the same session. */
 export const submitAuthenticatorCode = createServerFn({ method: 'POST' })
   .validator((input: unknown) => codeSchema.parse(input))
   .handler(async ({ data }) => {
-    const { user, sessionId } = await requirePasswordSession()
+    // The password was right, but this session may not have given a code yet.
+    const session = await readAdminSession()
+    if (!session) throw new Error('Unauthorized')
+    const { user, sessionId } = session
     const kind = await consumeCode(user.id, data.code)
     await markSessionChecked(sessionId)
     if (kind === 'backup') await logAdminAction(user.id, 'use_backup_code', 'user', user.id)
     return { ok: true }
   })
 
-/** For a lost or replaced phone. The admin sets up a new authenticator at their next sign-in. */
+/** For another admin's lost phone. They sign in with only a password until they set up a new app. */
 export const resetAuthenticator = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.object({ userId: z.uuid() }).parse(input))
   .handler(async ({ data }) => {
