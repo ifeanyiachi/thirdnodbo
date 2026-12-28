@@ -1,3 +1,10 @@
 allowBuilds:
   esbuild: true
   sharp: true
+
+# Build tools only. Their parents still ask for versions with known problems.
+overrides:
+  browserslist: ^4.28.7
+  baseline-browser-mapping: ^2.11.0
+  semver@6: ^6.3.2
+  cross-spawn@7: ^7.1.1
