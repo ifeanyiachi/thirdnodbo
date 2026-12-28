@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
@@ -39,11 +39,11 @@ const sendBulkNodsSchema = z.object({
 
 export type BulkNodResult = { id: string; ok: boolean; error?: string }
 
-/** Like the main app's generateSlug (src/lib/slug.ts there). */
-function makeSlug(message: string) {
-  const words = message.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').split('-')
-  const base = words.slice(0, 6).join('-').slice(0, 60).replace(/-$/, '') || 'nod'
-  return `${base}-${randomBytes(4).toString('hex')}`
+const CODE_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'
+
+/** Like the main app's generateCode (src/lib/slug.ts there): short, and says nothing of the message. */
+function makeSlug() {
+  return Array.from({ length: 10 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
 }
 
 /** Saves the nod as published. Null when it was already emailed. */
@@ -66,7 +66,7 @@ async function saveNod(nod: BulkNod): Promise<{ slug: string } | null> {
   const recipient = { recipientName: nod.recipientName, email: nod.email, updatedAt: now }
 
   return withTransaction(async (tx) => {
-    const slug = makeSlug(nod.message)
+    const slug = makeSlug()
     const [created] = await tx
       .insert(nods)
       .values({ id: nod.id, slug, ...values })
