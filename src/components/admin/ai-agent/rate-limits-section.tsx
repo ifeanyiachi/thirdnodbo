@@ -40,7 +40,7 @@ export function RateLimitsSection({
   const guestsAllowed = Object.values(settings?.visibility ?? {}).some(
     (p) => p.enabled && !p.requireAuth,
   )
-  const guestUnlimited = !form.guestMessageLimit || !form.guestLimitPeriod
+  const guestDefault = !form.guestMessageLimit || !form.guestLimitPeriod
   const [isPending, setIsPending] = useState(false)
 
   async function handleSave() {
@@ -108,7 +108,8 @@ export function RateLimitsSection({
       <div className="rounded-xl border border-border bg-card p-6">
         <h3 className="mb-1 text-sm font-semibold text-foreground">Per-User Rate Limit</h3>
         <p className="mb-4 text-xs text-muted-foreground">
-          Maximum messages per user within a rolling period. Leave blank for unlimited.
+          Maximum messages per user within a rolling period. If the number or the period is
+          blank, it is 50 a day.
         </p>
         <div className="grid grid-cols-2 gap-4 max-w-lg">
           <div className="space-y-1.5">
@@ -151,7 +152,8 @@ export function RateLimitsSection({
         <h3 className="mb-1 text-sm font-semibold text-foreground">Guest Rate Limit</h3>
         <p className="mb-4 text-xs text-muted-foreground">
           Maximum messages for signed-out visitors, counted per IP address. Only applies where a
-          placement has "Require authentication" turned off. Leave blank for unlimited.
+          placement has "Require authentication" turned off. If the number or the period
+          is blank, it is 20 a day.
         </p>
         <div className="grid grid-cols-2 gap-4 max-w-lg">
           <div className="space-y-1.5">
@@ -186,10 +188,10 @@ export function RateLimitsSection({
             </select>
           </div>
         </div>
-        {guestsAllowed && guestUnlimited && (
+        {guestsAllowed && guestDefault && (
           <p className="mt-4 text-xs text-amber-700">
-            Guests can use AI on at least one placement and have no limit. Set both a limit and a
-            period to cap anonymous usage.
+            Guests can use AI on at least one placement. Until you set both a number and a period, they
+            get 20 messages a day.
           </p>
         )}
       </div>
