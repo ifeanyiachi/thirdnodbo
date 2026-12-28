@@ -50,6 +50,7 @@ const isPaid = (order: { paymentStatus: string | null }) =>
   order.paymentStatus === 'completed' || order.paymentStatus === 'partially_refunded'
 
 const NOT_PAID = 'This order hasn’t been paid for yet'
+const NO_ADDRESS = 'The recipient hasn’t added their address yet. They do that when they claim the gift.'
 const CHANGED = 'Someone else just changed this. Reload it and try again.'
 
 export const getAdminOrders = createServerFn({ method: 'GET' })
@@ -94,6 +95,7 @@ export const getAdminOrders = createServerFn({ method: 'GET' })
           total: orders.total,
           currencyCode: orders.currencyCode,
           createdAt: orders.createdAt,
+          awaitingAddress: orders.awaitingAddress,
           itemCount: sql<number>`(select count(*) from order_items where order_id = ${orders.id})`.as('item_count'),
         })
         .from(orders)
@@ -142,6 +144,7 @@ export const getAdminOrderDetail = createServerFn({ method: 'GET' })
           sql<Record<string, string> | null>`${orders.shippingAddress}`.as(
             'shipping_address',
           ),
+        awaitingAddress: orders.awaitingAddress,
         notesInternal: orders.notesInternal,
         createdAt: orders.createdAt,
         updatedAt: orders.updatedAt,
@@ -206,7 +209,7 @@ export const getAdminOrderDetail = createServerFn({ method: 'GET' })
 
     const paid = isPaid(order)
     const allowedTransitions = (VALID_TRANSITIONS[order.status ?? 'pending'] ?? []).filter(
-      (status) => paid || status === 'confirmed',
+      (status) => status === 'confirmed' || (paid && !order.awaitingAddress),
     )
     const canCancel =
       CANCELLABLE.includes(order.status ?? 'pending') &&
@@ -235,7 +238,7 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
     const { userId } = await requireAdmin('admin')
 
     const [current] = await db
-      .select({ status: orders.status, paymentStatus: orders.paymentStatus })
+      .select({ status: orders.status, paymentStatus: orders.paymentStatus, awaitingAddress: orders.awaitingAddress })
       .from(orders)
       .where(eq(orders.id, data.orderId))
       .limit(1)
@@ -253,6 +256,7 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
       )
     }
     if (data.status !== 'confirmed' && !isPaid(current)) throw new Error(NOT_PAID)
+    if (data.status !== 'confirmed' && current.awaitingAddress) throw new Error(NO_ADDRESS)
 
     // Only if nothing changed since the checks above: another admin, or a payment, may have.
     const [updated] = await db
@@ -268,7 +272,7 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
       .returning({ id: orders.id })
     if (!updated) throw new Error(CHANGED)
 
-    await logAdminAction(userId, 'update_order_status', 'order', data.orderId, changes(current, { status: data.status }))
+    await logAdminAction(userId, 'update_order_status', 'order', data.orderId, changes({ status: current.status }, { status: data.status }))
 
     return { success: true }
   })
@@ -306,7 +310,7 @@ export const updateOrderItemFulfillment = createServerFn({ method: 'POST' })
     }
 
     const [row] = await db
-      .select({ item: orderItems, orderStatus: orders.status, paymentStatus: orders.paymentStatus })
+      .select({ item: orderItems, orderStatus: orders.status, paymentStatus: orders.paymentStatus, awaitingAddress: orders.awaitingAddress })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .where(eq(orderItems.id, data.itemId))
@@ -316,6 +320,7 @@ export const updateOrderItemFulfillment = createServerFn({ method: 'POST' })
       throw new Error(`This order is ${row.orderStatus}`)
     }
     if (!isPaid(row)) throw new Error(NOT_PAID)
+    if (row.awaitingAddress) throw new Error(NO_ADDRESS)
     const before = row.item
 
     const [updated] = await db

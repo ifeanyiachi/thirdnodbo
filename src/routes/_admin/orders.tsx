@@ -318,6 +318,18 @@ function StatusBadge({ status }: { status: string | null }) {
   )
 }
 
+/** Paid for, but the recipient hasn't claimed it and said where it goes. */
+const waitingForAddress = (order: { awaitingAddress: boolean; status: string | null }) =>
+  order.awaitingAddress && order.status !== 'cancelled' && order.status !== 'refunded'
+
+function WaitingForAddressBadge() {
+  return (
+    <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+      Waiting for address
+    </span>
+  )
+}
+
 function PaymentBadge({ status }: { status: string | null }) {
   const s = status ?? 'pending'
   return (
@@ -369,6 +381,7 @@ function OrderRowItem({
       </div>
 
       <div className="hidden items-center gap-2 sm:flex">
+        {waitingForAddress(order) && <WaitingForAddressBadge />}
         <StatusBadge status={order.status} />
         <PaymentBadge status={order.paymentStatus} />
       </div>
@@ -424,9 +437,15 @@ function OrderDetailPanel({
         {/* Left column */}
         <div className="space-y-5">
           <OrderSummarySection order={order} />
-          <ShippingAddressSection
-            address={order.shippingAddress as Address | null}
-          />
+          {waitingForAddress(order) ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <strong className="font-semibold">Waiting for the address.</strong> The sender didn’t know it, so the recipient adds it when they claim the gift. Don’t ship this yet.
+            </p>
+          ) : (
+            <ShippingAddressSection
+              address={order.shippingAddress as Address | null}
+            />
+          )}
           <LineItemsSection items={items} onItemFulfillment={onItemFulfillment} currency={order.currencyCode ?? 'NGN'} />
         </div>
 

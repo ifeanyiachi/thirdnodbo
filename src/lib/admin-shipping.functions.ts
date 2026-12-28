@@ -159,3 +159,28 @@ export const saveNodCopyPrices = createServerFn({ method: 'POST' })
     await logAdminAction(userId, 'update_nod_copy_prices', 'platform_setting', NOD_COPY_PRICES_KEY, changes(before, data))
     return { ok: true }
   })
+
+// -- Unknown addresses -------------------------------------------------------
+
+/** Read by the main app (src/lib/unknown-address.ts there): keep the key and shape in sync. */
+const UNKNOWN_ADDRESS_PRICE_KEY = 'unknown_address_delivery_price'
+
+/** What delivery costs when the sender doesn't know the address, in naira. Null when that isn't offered. */
+export const getUnknownAddressPrice = createServerFn({ method: 'GET' }).handler(async (): Promise<string | null> => {
+  await requireAdmin('support_agent')
+  return (await getPlatformSettingValue<{ price?: string | null }>(UNKNOWN_ADDRESS_PRICE_KEY))?.price ?? null
+})
+
+export const saveUnknownAddressPrice = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => {
+    const parsed = z.object({ price: copyPriceSchema }).safeParse(input)
+    if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Check the price')
+    return parsed.data
+  })
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+    const before = await getPlatformSettingValue<object>(UNKNOWN_ADDRESS_PRICE_KEY)
+    await upsertPlatformSetting(UNKNOWN_ADDRESS_PRICE_KEY, data, 'Delivery price for a gift whose sender doesn’t know the address (NGN, anywhere in Nigeria)')
+    await logAdminAction(userId, 'update_unknown_address_price', 'platform_setting', UNKNOWN_ADDRESS_PRICE_KEY, changes(before, data))
+    return { ok: true }
+  })

@@ -1,9 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Pencil, Plus } from 'lucide-react'
-import { getDeliveryPrices, getNodCopyPrices } from '@/lib/admin-shipping.functions'
+import { getDeliveryPrices, getNodCopyPrices, getUnknownAddressPrice } from '@/lib/admin-shipping.functions'
 import { formatDays, type CountryPrices, type DeliveryRate, type PlacePrice } from '@/lib/delivery-prices'
 import { NodCopyPricesSection } from '@/components/admin/shop/nod-copy-prices-section'
+import { UnknownAddressPriceSection } from '@/components/admin/shop/unknown-address-price-section'
 import { StatePricesDialog, type EditTarget } from '@/components/admin/shop/state-prices-dialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -11,8 +12,8 @@ import { RequireRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/shop/shipping')({
   loader: async () => {
-    const [countries, copyPrices] = await Promise.all([getDeliveryPrices(), getNodCopyPrices()])
-    return { countries, copyPrices }
+    const [countries, copyPrices, unknownAddressPrice] = await Promise.all([getDeliveryPrices(), getNodCopyPrices(), getUnknownAddressPrice()])
+    return { countries, copyPrices, unknownAddressPrice }
   },
   component: ShippingPage,
 })
@@ -37,7 +38,7 @@ function countryName(code: string): string {
 }
 
 function ShippingPage() {
-  const { countries, copyPrices } = Route.useLoaderData()
+  const { countries, copyPrices, unknownAddressPrice } = Route.useLoaderData()
   // Countries opened with "Add country" but not priced yet. They are saved with their first price.
   const [added, setAdded] = useState<string[]>([])
   const [selected, setSelected] = useState(countries.some((c) => c.country === 'NG') ? 'NG' : countries[0]?.country ?? 'NG')
@@ -55,6 +56,7 @@ function ShippingPage() {
 
       <div className="flex-1 px-8 py-6">
         <NodCopyPricesSection prices={copyPrices} />
+        <UnknownAddressPriceSection price={unknownAddressPrice} />
 
         <h2 className="text-base font-semibold text-foreground">Delivery prices</h2>
         <p className="mt-0.5 text-sm text-muted-foreground">What senders pay to deliver a gift, by state.</p>
