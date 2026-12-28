@@ -9,7 +9,7 @@ import {
   index,
 } from 'drizzle-orm/pg-core'
 import { physicalDeliveryStatusEnum } from './enums'
-import { encryptedText } from './custom-types'
+import { encryptedSecret } from './custom-types'
 import { users } from './users'
 import { orders } from './orders'
 import { nods } from './nods'
@@ -21,7 +21,7 @@ export const deliveryPartners = pgTable('delivery_partners', {
   contactEmail: varchar('contact_email', { length: 255 }),
   contactPhone: varchar('contact_phone', { length: 50 }),
   apiBaseUrl: varchar('api_base_url', { length: 500 }),
-  apiKeyEncrypted: encryptedText('api_key_encrypted'),
+  apiKeyEncrypted: encryptedSecret('delivery.partner-key')('api_key_encrypted'),
   isActive: boolean('is_active').default(true),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),

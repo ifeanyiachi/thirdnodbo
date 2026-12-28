@@ -10,12 +10,12 @@ import {
   jsonb,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import { encryptedText } from './custom-types'
+import { encryptedSecret } from './custom-types'
 import { users } from './users'
 
 export const aiAgentSettings = pgTable('ai_agent_settings', {
   id: varchar({ length: 50 }).primaryKey().default('default'),
-  openrouterApiKey: encryptedText('openrouter_api_key'),
+  openrouterApiKey: encryptedSecret('ai.openrouter-key')('openrouter_api_key'),
   modelSlotA: varchar('model_slot_a', { length: 200 }),
   modelSlotB: varchar('model_slot_b', { length: 200 }),
   activeModelSlot: varchar('active_model_slot', { length: 1 }).default('a').notNull(),

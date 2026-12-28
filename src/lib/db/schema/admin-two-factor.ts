@@ -1,5 +1,5 @@
 import { bigint, jsonb, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core'
-import { encryptedText } from './custom-types'
+import { encryptedSecret } from './custom-types'
 import { sessions, users } from './users'
 
 /** An admin's authenticator app. It counts only once `confirmedAt` is set. */
@@ -7,7 +7,7 @@ export const adminTwoFactor = pgTable('admin_two_factor', {
   userId: uuid('user_id')
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
-  secret: encryptedText().notNull(),
+  secret: encryptedSecret('admin.authenticator')('secret').notNull(),
   /** SHA-256 of each unused backup code. */
   backupCodes: jsonb('backup_codes').$type<string[]>().notNull().default([]),
   /** The last 30-second step a code was accepted for, so no code works twice. */

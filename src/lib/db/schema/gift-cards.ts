@@ -12,7 +12,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core'
 import { giftCardTxStatusEnum } from './enums'
-import { encryptedText } from './custom-types'
+import { encryptedSecret, encryptedText } from './custom-types'
 import { users } from './users'
 import { nods } from './nods'
 import { groupNods } from './group-nods'
@@ -22,7 +22,7 @@ export const giftCardProviders = pgTable('gift_card_providers', {
   id: uuid().primaryKey().defaultRandom(),
   name: varchar({ length: 100 }).notNull(),
   apiBaseUrl: varchar('api_base_url', { length: 500 }),
-  apiKeyEncrypted: encryptedText('api_key_encrypted'),
+  apiKeyEncrypted: encryptedSecret('gift-card.provider-key')('api_key_encrypted'),
   status: varchar({ length: 20 }).default('active'),
   lastHealthCheck: timestamp('last_health_check'),
   totalTransactions: integer('total_transactions').default(0),

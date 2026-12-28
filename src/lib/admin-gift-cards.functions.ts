@@ -9,7 +9,6 @@ import {
   giftCardTransactions,
   users,
 } from './db/schema'
-import { encrypt } from './crypto'
 import { changes, insertAdminLog, logAdminAction } from './admin-log'
 import { withTransaction } from './db/transaction'
 import { escapeLike, isEnumValue } from './utils'
@@ -103,7 +102,7 @@ export const upsertAdminProvider = createServerFn({ method: 'POST' })
       status: data.status ?? 'active',
       notes: data.notes || null,
       updatedAt: new Date(),
-      ...(data.apiKey ? { apiKeyEncrypted: encrypt(data.apiKey) } : {}),
+      ...(data.apiKey ? { apiKeyEncrypted: data.apiKey } : {}),
     }
 
     return withTransaction(async (tx) => {

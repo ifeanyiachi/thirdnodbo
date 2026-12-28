@@ -11,7 +11,7 @@ import {
   testSmtpConnection,
   updatePlatformSetting,
 } from './admin-settings.functions'
-import { decrypt, encrypt } from './crypto'
+import { decryptFor, encryptFor } from './crypto'
 import { emailTemplates, platformSettings, rateLimitBuckets } from './db/schema'
 
 const sendEmail = vi.hoisted(() => vi.fn(async (_: { to: string }) => ({ ok: true })))
@@ -43,8 +43,8 @@ beforeEach(async () => {
   await testDb.delete(rateLimitBuckets)
   await testDb.delete(platformSettings)
   await testDb.insert(platformSettings).values([
-    { key: 'smtp_config', value: { ...server, ...from, passwordEncrypted: encrypt('smtp-secret') } },
-    { key: 'cron_general', value: { appUrl: 'https://example.com', cronSecretEncrypted: encrypt('cron-secret') } },
+    { key: 'smtp_config', value: { ...server, ...from, passwordEncrypted: encryptFor('smtp.password', 'smtp-secret') } },
+    { key: 'cron_general', value: { appUrl: 'https://example.com', cronSecretEncrypted: encryptFor('cron.secret', 'cron-secret') } },
     { key: 'gift_link_expiry_days', value: { days: 30 } },
     { key: 'physical_copy_prices', value: { printed: 5000 } },
   ])
@@ -61,7 +61,7 @@ describe.each(['support_agent', 'admin'] as const)('%s', (role) => {
     await expect(testSmtpConnection()).rejects.toThrow(denied)
     await expect(updatePlatformSetting({ data: { id, value: { days: 1 } } })).rejects.toThrow(denied)
 
-    expect(decrypt((await storedSmtp()).passwordEncrypted)).toBe('smtp-secret')
+    expect(decryptFor('smtp.password', (await storedSmtp()).passwordEncrypted)).toBe('smtp-secret')
     expect((await setting('gift_link_expiry_days')).value).toEqual({ days: 30 })
     expect(sendEmail).not.toHaveBeenCalled()
   })
@@ -137,13 +137,13 @@ describe('super admin', () => {
 
     await saveSmtpConfig({ data: { ...data, password: 'new-secret' } })
     expect(await storedSmtp()).toMatchObject(change)
-    expect(decrypt((await storedSmtp()).passwordEncrypted)).toBe('new-secret')
+    expect(decryptFor('smtp.password', (await storedSmtp()).passwordEncrypted)).toBe('new-secret')
   })
 
   it('can change the sender without the password', async () => {
     await saveSmtpConfig({ data: { ...server, ...from, fromName: 'New name', password: MASK } })
     expect((await storedSmtp()).fromName).toBe('New name')
-    expect(decrypt((await storedSmtp()).passwordEncrypted)).toBe('smtp-secret')
+    expect(decryptFor('smtp.password', (await storedSmtp()).passwordEncrypted)).toBe('smtp-secret')
   })
 
   it('cannot turn encryption off', async () => {

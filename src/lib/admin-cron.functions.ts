@@ -5,7 +5,7 @@ import { requireAdmin } from './admin-session'
 import { changes, insertAdminLog, logAdminAction } from './admin-log'
 import { db } from './db'
 import { cronJobs, platformSettings } from './db/schema'
-import { encrypt } from './crypto'
+import { decryptFor, encryptFor, type SecretPurpose } from './crypto'
 import { CRON_ENDPOINT, cronUrl } from './cron-url'
 import { withTransaction } from './db/transaction'
 import { env } from './env'
@@ -44,8 +44,8 @@ const jobIdSchema = z.object({ id: z.uuid() })
 const connectionSchema = z.object({ provider: z.enum(['cloudflare', 'upstash', 'general']) })
 
 /** The saved secret when the form still shows the mask, or the new one encrypted. */
-function keepOrEncrypt(input: string, saved: string | undefined): string {
-  if (input !== PASSWORD_MASK) return encrypt(input)
+function keepOrEncrypt(purpose: SecretPurpose, input: string, saved: string | undefined): string {
+  if (input !== PASSWORD_MASK) return encryptFor(purpose, input)
   if (!saved) throw new Error('Enter the secret')
   return saved
 }
@@ -94,11 +94,10 @@ async function resolveCloudflareCredentials(): Promise<{
   workerName: string
   source: 'db' | 'env'
 } | null> {
-  const { decrypt } = await import('./crypto')
   const dbConfig = await getDbSetting<CloudflareConfig>('cron_cloudflare')
   if (dbConfig?.apiTokenEncrypted && dbConfig.accountId && dbConfig.workerName) {
     return {
-      apiToken: decrypt(dbConfig.apiTokenEncrypted),
+      apiToken: decryptFor('cron.cloudflare-token', dbConfig.apiTokenEncrypted),
       accountId: dbConfig.accountId,
       workerName: dbConfig.workerName,
       source: 'db',
@@ -119,10 +118,9 @@ async function resolveUpstashCredentials(): Promise<{
   token: string
   source: 'db' | 'env'
 } | null> {
-  const { decrypt } = await import('./crypto')
   const dbConfig = await getDbSetting<UpstashConfig>('cron_upstash')
   if (dbConfig?.tokenEncrypted) {
-    return { token: decrypt(dbConfig.tokenEncrypted), source: 'db' }
+    return { token: decryptFor('cron.qstash-token', dbConfig.tokenEncrypted), source: 'db' }
   }
   if (env.QSTASH_TOKEN) {
     return { token: env.QSTASH_TOKEN, source: 'env' }
@@ -131,9 +129,8 @@ async function resolveUpstashCredentials(): Promise<{
 }
 
 async function resolveCronSecret(): Promise<string | null> {
-  const { decrypt } = await import('./crypto')
   const dbConfig = await getDbSetting<GeneralCronConfig>('cron_general')
-  if (dbConfig?.cronSecretEncrypted) return decrypt(dbConfig.cronSecretEncrypted)
+  if (dbConfig?.cronSecretEncrypted) return decryptFor('cron.secret', dbConfig.cronSecretEncrypted)
   return env.CRON_SECRET ?? null
 }
 
@@ -782,19 +779,19 @@ export const saveCronConnection = createServerFn({ method: 'POST' })
     if (data.provider === 'cloudflare') {
       const existing = await getDbSetting<CloudflareConfig>('cron_cloudflare')
       await writeConnection(userId, 'cloudflare', {
-        apiTokenEncrypted: keepOrEncrypt(data.cloudflare.apiToken, existing?.apiTokenEncrypted),
+        apiTokenEncrypted: keepOrEncrypt('cron.cloudflare-token', data.cloudflare.apiToken, existing?.apiTokenEncrypted),
         accountId: data.cloudflare.accountId,
         workerName: data.cloudflare.workerName,
       } satisfies CloudflareConfig, 'Cloudflare Workers cron trigger credentials')
     } else if (data.provider === 'upstash') {
       const existing = await getDbSetting<UpstashConfig>('cron_upstash')
       await writeConnection(userId, 'upstash', {
-        tokenEncrypted: keepOrEncrypt(data.upstash.token, existing?.tokenEncrypted),
+        tokenEncrypted: keepOrEncrypt('cron.qstash-token', data.upstash.token, existing?.tokenEncrypted),
       } satisfies UpstashConfig, 'Upstash QStash API credentials')
     } else {
       const existing = await getDbSetting<GeneralCronConfig>('cron_general')
       await writeConnection(userId, 'general', {
-        cronSecretEncrypted: keepOrEncrypt(data.general.cronSecret, existing?.cronSecretEncrypted),
+        cronSecretEncrypted: keepOrEncrypt('cron.secret', data.general.cronSecret, existing?.cronSecretEncrypted),
       } satisfies GeneralCronConfig, 'Secret sent with cron requests to the main app')
     }
 
