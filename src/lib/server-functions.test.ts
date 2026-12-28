@@ -39,7 +39,7 @@ const LOWEST_ROLE: Record<AdminRole, string[]> = {
     'updateOrderStatus', 'updateOrderItemFulfillment', 'initiateRefund', 'cancelOrder',
     'upsertAdminProduct', 'deleteAdminProduct', 'bulkDeleteAdminProducts', 'upsertAdminVariant', 'deleteAdminVariant',
     'addAdminProductImage', 'updateAdminProductImage', 'deleteAdminProductImage',
-    'saveDeliveryPrices', 'removeDeliveryPrices', 'saveNodCopyPrices',
+    'saveDeliveryPrices', 'removeDeliveryPrices', 'saveNodCopyPrices', 'saveUnknownAddressPrice',
     'createStoreCreditProduct', 'updateStoreCreditProduct', 'deleteStoreCreditProduct',
     // Also needs super_admin to change the wallet limit: see admin-store-credit.test.ts
     'updateStoreCreditSettings', 'adminGrantCredit',
@@ -64,7 +64,7 @@ const LOWEST_ROLE: Record<AdminRole, string[]> = {
     'getAdminProviders', 'getAdminProviderDetail', 'getAdminGiftCardProducts', 'getAdminGiftCardTransactions',
     'getGiftSuggestionRules', 'getGiftSuggestionProducts', 'getAiGiftSuggestionsEnabled', 'previewGiftSuggestions',
     'getFlaggedNods', 'getAdminNods', 'getAdminOrders', 'getAdminOrderDetail', 'getAdminProducts', 'getAdminProduct',
-    'getAdminSettingsData', 'getPlatformSettings', 'getFeatureFlags', 'getDeliveryPrices', 'getNodCopyPrices',
+    'getAdminSettingsData', 'getPlatformSettings', 'getFeatureFlags', 'getDeliveryPrices', 'getNodCopyPrices', 'getUnknownAddressPrice',
     'getStoreCreditProducts', 'getStoreCreditSettings', 'getAdminUserWallet', 'getAdminUserTransactions',
     'getStoreCreditOverview', 'getStoreCreditExpiryReport',
     'getAdminUsers', 'getAdminUser', 'getAdminVendors', 'getAdminVendorDetail',

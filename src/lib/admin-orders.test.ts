@@ -48,6 +48,19 @@ describe('order status', () => {
     expect(await statusOf(paid.id)).toBe('processing')
   })
 
+  it('does not ship until the recipient has added their address', async () => {
+    const { id, itemId } = await makeOrder('confirmed', 'completed')
+    await testDb.update(orders).set({ awaitingAddress: true }).where(eq(orders.id, id))
+    await expect(move(id, 'processing')).rejects.toThrow('address')
+    await expect(fulfil(itemId, 'shipped')).rejects.toThrow('address')
+    const detail = await getAdminOrderDetail({ data: { orderId: id } })
+    expect(detail).toMatchObject({ allowedTransitions: [], canCancel: true, order: { awaitingAddress: true } })
+
+    await testDb.update(orders).set({ awaitingAddress: false }).where(eq(orders.id, id))
+    await move(id, 'processing')
+    await fulfil(itemId, 'shipped')
+  })
+
   /** Runs `change` after the function has read the row, just before it saves. */
   function changeFirst(change: SQL) {
     const update = testDb.update.bind(testDb)
