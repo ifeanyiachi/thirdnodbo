@@ -28,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
+import { withCode } from '@/components/admin/confirm-code'
 
 export const Route = createFileRoute('/_admin/store-credit')({
   loader: async () => {
@@ -659,12 +660,12 @@ function SettingsTab({
     setSuccess(false)
     setIsPending(true)
     try {
-      await updateStoreCreditSettings({
+      await withCode(() => updateStoreCreditSettings({
         data: {
           maxBalance: Number(maxBalance),
           expiryDays: Number(expiryDays),
         },
-      })
+      }))
       await router.invalidate()
       setSuccess(true)
     } catch (err) {

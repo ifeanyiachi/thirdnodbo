@@ -20,8 +20,8 @@ export const Route = createFileRoute('/api/auth/$')({
         const { pathname } = new URL(request.url)
         if (!ALLOWED_POST_PATHS.includes(pathname)) return notFound()
         if (pathname === SIGN_IN_PATH) {
-          const { ok } = rateLimitByIp(request, { name: 'auth:sign-in', limit: 10, windowMs: 60_000 })
-          if (!ok) return new Response('Too many attempts. Please try again later.', { status: 429 })
+          const { ok } = await rateLimitByIp(request, { name: 'admin-sign-in-ip', limit: 10, windowMs: 60_000 })
+          if (!ok) return Response.json({ message: 'Too many attempts. Please wait a minute and try again.' }, { status: 429 })
         }
         return await auth.handler(request)
       },

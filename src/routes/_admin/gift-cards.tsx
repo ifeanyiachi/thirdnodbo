@@ -40,6 +40,8 @@ import {
 } from '@/lib/admin-gift-cards.functions'
 import { cn, formatRelativeDate, formatPrice } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
+import { withCode } from '@/components/admin/confirm-code'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/gift-cards')({
   loader: async () => {
@@ -321,7 +323,7 @@ function ProviderForm({
     if (!name.trim()) return
     setSaving(true)
     try {
-      await upsertAdminProvider({
+      await withCode(() => upsertAdminProvider({
         data: {
           id: initial?.id,
           name: name.trim(),
@@ -330,8 +332,10 @@ function ProviderForm({
           status,
           notes: notes.trim() || undefined,
         },
-      })
+      }))
       await onSave()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the provider')
     } finally {
       setSaving(false)
     }

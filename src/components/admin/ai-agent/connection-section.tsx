@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/sonner'
 import { saveAdminAiSettings, testAdminAiConnection } from '@/lib/admin-ai-agent.functions'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { withCode } from '@/components/admin/confirm-code'
 
 const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
@@ -58,7 +59,7 @@ export function ConnectionSection({
       if (form.openrouterApiKey.trim()) {
         data.openrouterApiKey = form.openrouterApiKey.trim()
       }
-      await saveAdminAiSettings({ data })
+      await withCode(() => saveAdminAiSettings({ data }))
       setForm((f) => ({ ...f, openrouterApiKey: '' }))
       toast.success('Connection settings saved')
       router.invalidate()

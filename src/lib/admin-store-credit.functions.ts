@@ -3,7 +3,7 @@ import { Pool } from '@neondatabase/serverless'
 import { drizzle } from 'drizzle-orm/neon-serverless'
 import { eq, and, isNull, inArray, asc, desc, sql, gt, isNotNull, between } from 'drizzle-orm'
 import { z } from 'zod/v4'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import { withTransaction } from './db/transaction'
@@ -274,7 +274,7 @@ const updateSettingsSchema = z.object({
 export const updateStoreCreditSettings = createServerFn({ method: 'POST' })
   .validator((input: unknown) => updateSettingsSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('admin')
+    const { userId } = await requireAdmin('admin', { recentCode: true })
 
     if (data.maxBalance !== undefined) {
       await db
@@ -316,7 +316,7 @@ const grantCreditSchema = z.object({
 export const adminGrantCredit = createServerFn({ method: 'POST' })
   .validator((input: unknown) => grantCreditSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId: adminId } = await requireAdmin('admin')
+    const { userId: adminId } = await requireAdmin('admin', { recentCode: true })
     const pool = new Pool({ connectionString: env.DATABASE_URL })
 
     try {
@@ -411,7 +411,7 @@ const adjustCreditSchema = z.object({
 export const adminAdjustCredit = createServerFn({ method: 'POST' })
   .validator((input: unknown) => adjustCreditSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId: adminId } = await requireAdmin('admin')
+    const { userId: adminId } = await requireAdmin('admin', { recentCode: true })
 
     if (data.amount > 0) {
       const maxBalanceRow = await db

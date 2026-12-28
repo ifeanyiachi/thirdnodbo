@@ -45,6 +45,7 @@ import {
 import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
 import { requirePageRole } from '@/lib/page-role'
+import { withCode } from '@/components/admin/confirm-code'
 
 export const Route = createFileRoute('/_admin/cron')({
   beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
@@ -688,14 +689,14 @@ function ConnectionsPanel() {
     setSavingProvider(provider)
     setTestResult(null)
     try {
-      await saveCronConnection({
+      await withCode(() => saveCronConnection({
         data: {
           provider,
           cloudflare: provider === 'cloudflare' ? cfForm : undefined,
           upstash: provider === 'upstash' ? upstashForm : undefined,
           general: provider === 'general' ? generalForm : undefined,
         },
-      })
+      }))
       await fetchConnections()
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to save')
@@ -720,7 +721,7 @@ function ConnectionsPanel() {
   const handleDelete = async (provider: 'cloudflare' | 'upstash' | 'general') => {
     if (!confirm(`Remove saved ${provider} credentials? This will fall back to environment variables if available.`)) return
     try {
-      await deleteCronConnection({ data: { provider } })
+      await withCode(() => deleteCronConnection({ data: { provider } }))
       setTestResult(null)
       await fetchConnections()
     } catch (err) {

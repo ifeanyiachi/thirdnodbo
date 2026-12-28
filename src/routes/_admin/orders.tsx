@@ -27,6 +27,8 @@ import {
 } from '@/lib/admin-orders.functions'
 import { cn, formatRelativeDate, formatPrice } from '@/lib/utils'
 import { RequireRole, useHasRole } from '@/components/admin/require-role'
+import { withCode } from '@/components/admin/confirm-code'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/orders')({
   loader: () => getAdminOrders({ data: {} }),
@@ -135,9 +137,9 @@ function OrdersPage() {
     type: 'full' | 'partial',
   ) => {
     if (!detail) return
-    await initiateRefund({
+    await withCode(() => initiateRefund({
       data: { orderId: detail.order.id, paymentId, amount, reason, type },
-    })
+    }))
     const refreshed = await getAdminOrderDetail({
       data: { orderId: detail.order.id },
     })
@@ -873,6 +875,8 @@ function PaymentHistorySection({
     try {
       await onRefund(refundingId, refundAmount, refundReason, refundType)
       setRefundingId(null)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not start the refund')
     } finally {
       setSaving(false)
     }

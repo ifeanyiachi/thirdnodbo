@@ -11,7 +11,7 @@ import {
   lte,
   type SQL,
 } from 'drizzle-orm'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { db } from './db'
 import { adminActionLogs, adminInternalNotes, users } from './db/schema'
 import { hasRoleAtLeast, type AdminRole } from './roles'

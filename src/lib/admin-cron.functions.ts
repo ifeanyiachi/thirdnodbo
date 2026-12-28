@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, asc } from 'drizzle-orm'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import { cronJobs, platformSettings } from './db/schema'
@@ -761,7 +761,7 @@ export const saveCronConnection = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('super_admin')
+    const { userId } = await requireAdmin('super_admin', { recentCode: true })
 
     if (data.provider === 'cloudflare' && data.cloudflare) {
       const existing = await getDbSetting<CloudflareConfig>('cron_cloudflare')
@@ -812,7 +812,7 @@ export const saveCronConnection = createServerFn({ method: 'GET' })
 export const deleteCronConnection = createServerFn({ method: 'GET' })
   .validator((input: { provider: 'cloudflare' | 'upstash' | 'general' }) => input)
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('super_admin')
+    const { userId } = await requireAdmin('super_admin', { recentCode: true })
     const key = `cron_${data.provider}`
     await db.delete(platformSettings).where(eq(platformSettings.key, key))
     await logAdminAction(userId, 'delete_cron_connection', 'platform_setting', null, {

@@ -17,6 +17,7 @@ import {
 } from '@/lib/admin-settings.functions'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { withCode } from '@/components/admin/confirm-code'
 
 const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
@@ -95,7 +96,7 @@ export function SmtpSection({
     setIsPending(true)
     setSaveResult(null)
     try {
-      await saveSmtpConfig({
+      await withCode(() => saveSmtpConfig({
         data: {
           host: form.host.trim(),
           port: parseInt(form.port) || 587,
@@ -105,7 +106,7 @@ export function SmtpSection({
           fromName: form.fromName.trim(),
           encryption: form.encryption,
         },
-      })
+      }))
       setSaveResult({ ok: true })
       router.invalidate()
     } catch (err) {
@@ -118,13 +119,13 @@ export function SmtpSection({
   async function handleDelete() {
     setIsPending(true)
     try {
-      await deleteSmtpConfig()
+      await withCode(() => deleteSmtpConfig())
       setForm(EMPTY_SMTP)
       setConfirmDelete(false)
       setSaveResult(null)
       router.invalidate()
-    } catch {
-      // ignore
+    } catch (err) {
+      setSaveResult({ ok: false, error: err instanceof Error ? err.message : 'Failed to remove' })
     } finally {
       setIsPending(false)
     }

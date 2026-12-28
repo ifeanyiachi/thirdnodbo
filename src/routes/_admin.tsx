@@ -25,6 +25,7 @@ import {
   Bot,
   Timer,
 } from 'lucide-react'
+import { ConfirmCodeDialog } from '@/components/admin/confirm-code'
 import { Toaster } from '@/components/ui/sonner'
 import { getAdminSession } from '@/lib/auth.functions'
 import { signOut } from '@/lib/auth-client'
@@ -162,6 +163,7 @@ function AdminLayout() {
       <main className="flex flex-1 flex-col overflow-hidden">
         <Outlet />
       </main>
+      <ConfirmCodeDialog />
       <Toaster />
     </div>
   )

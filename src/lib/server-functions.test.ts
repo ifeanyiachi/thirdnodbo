@@ -1,17 +1,22 @@
+import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { createUser, signInAs, signOutLocally } from '@/test/auth'
-import { createTables } from '@/test/db'
+import { createTables, testDb } from '@/test/db'
 import { requestHeaders } from '@/test/request'
+import { CODE_REQUIRED } from './constants'
+import { adminSessionChecks } from './db/schema'
 import { hasRoleAtLeast, type AdminRole } from './roles'
 
 // Every server function is a public endpoint, whether or not a page uses it. Each one must
 // be listed here under the lowest role that may call it.
-const PUBLIC = ['getAdminSession']
+const PUBLIC = ['getAdminSession', 'getLoginStep']
+// The sign-in steps between the password and the code. They need a password session only.
+const AFTER_PASSWORD = ['startAuthenticatorSetup', 'confirmAuthenticatorSetup', 'submitAuthenticatorCode']
 const LOWEST_ROLE: Record<AdminRole, string[]> = {
   super_admin: [
     'saveSmtpConfig', 'deleteSmtpConfig', 'testSmtpConnection', 'updatePlatformSetting',
     'saveCronConnection', 'deleteCronConnection', 'testCronConnection',
-    'testAdminAiConnection', 'updateUserAdminRole',
+    'testAdminAiConnection', 'updateUserAdminRole', 'resetAuthenticator',
   ],
   admin: [
     // Also needs super_admin to change the key or models: see admin-ai-agent.test.ts
@@ -81,6 +86,14 @@ const guarded = Object.entries(LOWEST_ROLE).flatMap(([lowest, names]) =>
 
 const ROLES: AdminRole[] = ['support_agent', 'admin', 'super_admin']
 const signedIn = {} as Record<AdminRole, Headers>
+let passwordOnly: Headers
+
+// Money, roles and secrets. These need a code from the last 10 minutes.
+const NEEDS_RECENT_CODE = [
+  'initiateRefund', 'adminGrantCredit', 'adminAdjustCredit', 'updateStoreCreditSettings', 'upsertAdminProvider',
+  'updateUserAdminRole', 'resetAuthenticator', 'saveSmtpConfig', 'deleteSmtpConfig', 'saveCronConnection',
+  'deleteCronConnection',
+]
 
 beforeAll(async () => {
   // Nothing here may reach a real service.
@@ -92,6 +105,8 @@ beforeAll(async () => {
     await signInAs((await createUser({ adminRole })).email)
     signedIn[adminRole] = requestHeaders.current
   }
+  await signInAs((await createUser({ adminRole: 'super_admin' })).email, undefined, { code: false })
+  passwordOnly = requestHeaders.current
 })
 
 /** Calls the handler with no input and returns the refusal, if that is what stopped it. */
@@ -100,7 +115,7 @@ async function refusal(name: string): Promise<string | null> {
     await serverFns.get(name)!.rawHandler({})
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    if (message === 'Unauthorized' || message === 'Insufficient permissions') return message
+    if (['Unauthorized', 'Insufficient permissions', CODE_REQUIRED].includes(message)) return message
   }
   return null
 }
@@ -111,15 +126,32 @@ describe('server functions', () => {
       .filter(([file]) => !file.includes('/test/') && !file.endsWith('.test.ts'))
       .reduce((total, [, source]) => total + (source.match(/createServerFn\(/g)?.length ?? 0), 0)
     expect(serverFns.size).toBe(inSource)
-    expect([...guarded.map((g) => g.name), ...PUBLIC].sort()).toEqual([...serverFns.keys()].sort())
+    expect([...guarded.map((g) => g.name), ...PUBLIC, ...AFTER_PASSWORD].sort()).toEqual([...serverFns.keys()].sort())
   })
 
   it.each(guarded)('$name needs at least $lowest', async ({ name, lowest }) => {
     signOutLocally()
     expect(await refusal(name)).toBe('Unauthorized')
+    requestHeaders.current = passwordOnly
+    expect(await refusal(name), 'password only').toBe('Unauthorized')
     for (const role of ROLES) {
       requestHeaders.current = signedIn[role]
       expect(await refusal(name), role).toBe(hasRoleAtLeast(role, lowest) ? null : 'Insufficient permissions')
     }
+  })
+
+  it.each(AFTER_PASSWORD)('%s needs at least a password', async (name) => {
+    signOutLocally()
+    expect(await refusal(name)).toBe('Unauthorized')
+    requestHeaders.current = passwordOnly
+    expect(await refusal(name)).toBeNull()
+  })
+
+  it('ask for a recent code before money, roles and secrets, and nothing else', async () => {
+    await testDb.update(adminSessionChecks).set({ codeAt: sql`now() - interval '11 minutes'` })
+    requestHeaders.current = signedIn.super_admin
+    const asked: string[] = []
+    for (const { name } of guarded) if ((await refusal(name)) === CODE_REQUIRED) asked.push(name)
+    expect(asked.sort()).toEqual([...NEEDS_RECENT_CODE].sort())
   })
 })
