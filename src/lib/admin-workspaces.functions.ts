@@ -3,6 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, type SQL } from 'drizzle-orm'
 import { changes, logAdminAction } from './admin-log'
 import { requireAdmin } from './admin-session'
+import { forRole } from './personal-data'
 import { checked, filter, offset, search } from './input'
 import { db } from './db'
 import {
@@ -27,7 +28,7 @@ const PAGE_SIZE = 25
 export const getAdminWorkspaces = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ search, plan: filter, status: filter, offset })))
   .handler(async ({ data: filters }) => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const conditions: SQL[] = []
 
@@ -94,7 +95,7 @@ export const getAdminWorkspaces = createServerFn({ method: 'GET' })
     const hasMore = rows.length > PAGE_SIZE
     const items = rows.slice(0, PAGE_SIZE)
 
-    return {
+    return forRole(role, {
       items,
       total: totalRow?.value ?? 0,
       hasMore,
@@ -104,13 +105,13 @@ export const getAdminWorkspaces = createServerFn({ method: 'GET' })
         activeSubscriptions: statsRow?.active ?? 0,
         totalMembers: statsRow?.totalMembers ?? 0,
       },
-    }
+    })
   })
 
 export const getAdminWorkspaceDetail = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ workspaceId: z.uuid() })))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const [workspace] = await db
       .select({
@@ -353,7 +354,7 @@ export const getAdminWorkspaceDetail = createServerFn({ method: 'GET' })
         .limit(50),
     ])
 
-    return {
+    return forRole(role, {
       workspace,
       members,
       invitations,
@@ -366,7 +367,7 @@ export const getAdminWorkspaceDetail = createServerFn({ method: 'GET' })
       charities: charitiesList,
       donations: donationsList,
       recentPointsTx,
-    }
+    })
   })
 
 export const updateWorkspaceSubscription = createServerFn({ method: 'POST' })

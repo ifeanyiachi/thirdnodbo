@@ -2,6 +2,7 @@ import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, sql, isNull } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { logView } from './personal-data'
 import { byId, checked, filter, optionalDate, optionalText, page, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
@@ -90,7 +91,7 @@ export const getAdminDeliveries = createServerFn({ method: 'GET' })
 export const getAdminDeliveryDetail = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ deliveryId: z.uuid() })))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const caller = await requireAdmin('support_agent')
 
     const [delivery] = await db
       .select({
@@ -127,6 +128,7 @@ export const getAdminDeliveryDetail = createServerFn({ method: 'GET' })
       .limit(1)
 
     if (!delivery) throw new Error('Delivery not found')
+    await logView(caller, 'delivery', data.deliveryId)
 
     const history = await db
       .select({

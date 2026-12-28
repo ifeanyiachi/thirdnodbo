@@ -34,11 +34,13 @@ export async function optimizeImage(
   buffer: Buffer,
   contentType: string,
 ): Promise<{ data: Buffer; contentType: string; ext: string }> {
+  const { default: sharp } = await import('sharp')
   if (contentType === 'image/gif') {
-    return { data: buffer, contentType, ext: '.gif' }
+    // Rebuilt from its frames, which drops anything hidden in the file. Stays animated.
+    const data = await sharp(buffer, { animated: true }).resize({ width: 1920, withoutEnlargement: true }).gif().toBuffer()
+    return { data, contentType, ext: '.gif' }
   }
 
-  const { default: sharp } = await import('sharp')
   const image = sharp(buffer)
   const metadata = await image.metadata()
 

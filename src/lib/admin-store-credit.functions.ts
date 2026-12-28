@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, and, isNull, inArray, asc, desc, sql, gt, isNotNull, between } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { requireAdmin } from './admin-session'
+import { forRole } from './personal-data'
 import { ADMIN_GRANT_LIMIT } from './constants'
 import { changes, insertAdminLog, logAdminAction } from './admin-log'
 import { db } from './db'
@@ -480,7 +481,7 @@ export const getStoreCreditOverview = createServerFn({ method: 'GET' }).handler(
 
 export const getStoreCreditExpiryReport = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const now = new Date()
     const thirtyDays = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
@@ -592,7 +593,7 @@ export const getStoreCreditExpiryReport = createServerFn({ method: 'GET' }).hand
       .orderBy(asc(storeCreditTransactions.expiresAt))
       .limit(25)
 
-    return {
+    return forRole(role, {
       credits: {
         expiring30d: { count: creditsExpiring30d?.count ?? 0, total: creditsExpiring30d?.total ?? '0' },
         expiring60d: { count: creditsExpiring60d?.count ?? 0, total: creditsExpiring60d?.total ?? '0' },
@@ -604,6 +605,6 @@ export const getStoreCreditExpiryReport = createServerFn({ method: 'GET' }).hand
         recentlyExpired: recentlyExpiredLinks?.count ?? 0,
       },
       upcomingExpirations,
-    }
+    })
   },
 )

@@ -2,6 +2,7 @@ import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, isNull, ilike, or, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { forRole } from './personal-data'
 import { checked, filter, page, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
@@ -11,7 +12,7 @@ import { escapeLike, isEnumValue } from './utils'
 export const getAdminNods = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ page, status: filter, search })))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25
@@ -53,12 +54,12 @@ export const getAdminNods = createServerFn({ method: 'GET' })
       db.select({ value: count() }).from(nods).where(where),
     ])
 
-    return {
+    return forRole(role, {
       nods: rows,
       total: totalRow?.value ?? 0,
       page,
       totalPages: Math.ceil((totalRow?.value ?? 0) / limit),
-    }
+    })
   })
 
 export const updateNodStatus = createServerFn({ method: 'POST' })
