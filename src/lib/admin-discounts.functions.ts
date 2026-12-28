@@ -11,6 +11,7 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { forRole } from './personal-data'
 import { byId, checked, filter, offset, optionalDate, optionalMoney, optionalText, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
@@ -94,7 +95,7 @@ export const getAdminDiscounts = createServerFn({ method: 'GET' })
 export const getAdminDiscountDetail = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ discountId: z.uuid() })))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const [discount] = await db
       .select()
@@ -121,7 +122,7 @@ export const getAdminDiscountDetail = createServerFn({ method: 'GET' })
       .orderBy(desc(discountUsage.createdAt))
       .limit(100)
 
-    return { discount, usage }
+    return forRole(role, { discount, usage })
   })
 
 const discountSchema = z

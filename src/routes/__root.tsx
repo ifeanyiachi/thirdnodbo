@@ -7,9 +7,11 @@ import {
   Scripts,
 } from '@tanstack/react-router'
 import appCss from '../styles.css?url'
+import { pageContentPolicy } from '@/lib/content-policy'
 import { ErrorScreen } from '@/components/error-screen'
 
 export const Route = createRootRoute({
+  headers: ({ ssr }) => (ssr?.nonce ? { 'Content-Security-Policy': pageContentPolicy(ssr.nonce, process.env.R2_PUBLIC_URL) } : undefined),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },

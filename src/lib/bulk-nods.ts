@@ -1,6 +1,8 @@
 /** Shared by the Send nods page and its server function. Pure. */
 
 export const MAX_BULK_NODS = 100
+/** For each admin, however many batches they send. */
+export const MAX_BULK_NODS_PER_DAY = 500
 /** Nods sent per request, so one never runs near the function timeout. */
 export const BULK_CHUNK = 5
 export const MAX_MESSAGE = 5000

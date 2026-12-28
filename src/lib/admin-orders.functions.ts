@@ -2,6 +2,7 @@ import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, isNull, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { forRole, logView } from './personal-data'
 import { checked, filter, optionalText, page, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
@@ -54,7 +55,7 @@ const CHANGED = 'Someone else just changed this. Reload it and try again.'
 export const getAdminOrders = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ page, status: filter, search })))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25
@@ -108,18 +109,18 @@ export const getAdminOrders = createServerFn({ method: 'GET' })
         .where(where),
     ])
 
-    return {
+    return forRole(role, {
       orders: rows,
       total: totalRow?.value ?? 0,
       page,
       totalPages: Math.ceil((totalRow?.value ?? 0) / limit),
-    }
+    })
   })
 
 export const getAdminOrderDetail = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ orderId: z.uuid() })))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const caller = await requireAdmin('support_agent')
 
     const [order] = await db
       .select({
@@ -151,6 +152,7 @@ export const getAdminOrderDetail = createServerFn({ method: 'GET' })
       .limit(1)
 
     if (!order) throw new Error('Order not found')
+    await logView(caller, 'order', data.orderId)
 
     const items = await db
       .select({

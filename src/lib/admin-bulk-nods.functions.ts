@@ -4,13 +4,14 @@ import { createServerFn } from '@tanstack/react-start'
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-log'
-import { BULK_CHUNK, EMAIL_RE, MAX_MESSAGE } from './bulk-nods'
+import { BULK_CHUNK, EMAIL_RE, MAX_BULK_NODS, MAX_BULK_NODS_PER_DAY, MAX_MESSAGE } from './bulk-nods'
 import { nodDeliveries, nodRecipients, nods } from './db/schema'
 import { db } from './db'
 import { withTransaction } from './db/transaction'
 import { escapeHtml, sendEmail } from './email'
 import { buildEmailHtml } from './email-templates'
 import { env } from './env'
+import { rateLimit } from './rate-limit'
 import { assertUsableTheme } from './theme-assets'
 
 const oneLine = (max: number) =>
@@ -44,6 +45,20 @@ const CODE_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'
 /** Like the main app's generateCode (src/lib/slug.ts there): short, and says nothing of the message. */
 function makeSlug() {
   return Array.from({ length: 10 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
+}
+
+type Limits = { adminId: string; batchId: string }
+
+/** Counts each nod once: trying one again that was already saved is free. */
+async function takeFromLimits(nodId: string, { adminId, batchId }: Limits) {
+  const [saved] = await db.select({ id: nods.id }).from(nods).where(eq(nods.id, nodId)).limit(1)
+  if (saved) return
+
+  const day = 24 * 60 * 60_000
+  const batch = await rateLimit({ name: 'bulk-nods-batch', key: batchId, limit: MAX_BULK_NODS, windowMs: day })
+  if (!batch.ok) throw new Error(`A batch can have up to ${MAX_BULK_NODS} nods`)
+  const daily = await rateLimit({ name: 'bulk-nods-day', key: adminId, limit: MAX_BULK_NODS_PER_DAY, windowMs: day })
+  if (!daily.ok) throw new Error(`You’ve reached today’s limit of ${MAX_BULK_NODS_PER_DAY} nods. Try again tomorrow.`)
 }
 
 /** Saves the nod as published. Null when it was already emailed. */
@@ -128,9 +143,10 @@ async function emailNod(nod: BulkNod, slug: string) {
   return result
 }
 
-async function sendOne(nod: BulkNod): Promise<BulkNodResult> {
+async function sendOne(nod: BulkNod, limits: Limits): Promise<BulkNodResult> {
   try {
     await assertUsableTheme(nod.theme)
+    await takeFromLimits(nod.id, limits)
     const saved = await saveNod(nod)
     if (!saved) return { id: nod.id, ok: true }
     const { ok, error } = await emailNod(nod, saved.slug)
@@ -149,7 +165,7 @@ export const sendBulkNods = createServerFn({ method: 'POST' })
 
     // One at a time: the mail server limits how fast we can send.
     const results: BulkNodResult[] = []
-    for (const nod of data.nods) results.push(await sendOne(nod))
+    for (const nod of data.nods) results.push(await sendOne(nod, { adminId: userId, batchId: data.batchId }))
 
     await logAdminAction(userId, 'send_bulk_nods', 'nod_batch', data.batchId, {
       sent: results.filter((r) => r.ok).length,

@@ -2,6 +2,7 @@ import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { forRole } from './personal-data'
 import { byId, checked, countryCode, currencyCode, filter, optionalMoney, optionalText, page, search, text } from './input'
 import { db } from './db'
 import {
@@ -407,7 +408,7 @@ export const toggleGiftCardProductFeatured = createServerFn({
 export const getAdminGiftCardTransactions = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ page, status: filter, providerId: filter, search })))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25
@@ -474,10 +475,10 @@ export const getAdminGiftCardTransactions = createServerFn({ method: 'GET' })
         .where(where),
     ])
 
-    return {
+    return forRole(role, {
       transactions: rows,
       total: totalRow?.value ?? 0,
       page,
       totalPages: Math.ceil((totalRow?.value ?? 0) / limit),
-    }
+    })
   })

@@ -2,6 +2,7 @@ import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, isNull, isNotNull, type SQL } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { forRole, logView } from './personal-data'
 import { checked, filter, offset, search } from './input'
 import { changes, insertAdminLog } from './admin-log'
 import { withTransaction } from './db/transaction'
@@ -16,7 +17,7 @@ const PAGE_SIZE = 30
 export const getAdminUsers = createServerFn({ method: 'GET' })
   .validator(checked(z.object({ search, status: filter, role: filter, offset })))
   .handler(async ({ data: filters }) => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const conditions: SQL[] = []
 
@@ -84,18 +85,18 @@ export const getAdminUsers = createServerFn({ method: 'GET' })
     const hasMore = rows.length > PAGE_SIZE
     const items = rows.slice(0, PAGE_SIZE)
 
-    return {
+    return forRole(role, {
       items,
       total: totalRow?.value ?? 0,
       hasMore,
       nextOffset: hasMore ? (filters.offset ?? 0) + PAGE_SIZE : null,
-    }
+    })
   })
 
 export const getAdminUser = createServerFn({ method: 'GET' })
   .validator(checked(z.uuid()))
   .handler(async ({ data: userId }) => {
-    await requireAdmin('support_agent')
+    const caller = await requireAdmin('support_agent')
 
     const [user] = await db
       .select({
@@ -117,6 +118,7 @@ export const getAdminUser = createServerFn({ method: 'GET' })
       .limit(1)
 
     if (!user) return null
+    await logView(caller, 'user', userId)
 
     const [recentNods, flagCount, authenticatorOn] = await Promise.all([
       db

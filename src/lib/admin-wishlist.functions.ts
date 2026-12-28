@@ -4,11 +4,12 @@ import { eq, desc, sql, count } from 'drizzle-orm'
 import { db } from './db'
 import { wishlists, wishlistItems, users } from './db/schema'
 import { requireAdmin } from './admin-session'
+import { forRole, logView } from './personal-data'
 import { logAdminAction } from './admin-log'
 
 export const getAdminWishlists = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin('support_agent')
+    const { role } = await requireAdmin('support_agent')
 
     const rows = await db
       .select({
@@ -27,18 +28,18 @@ export const getAdminWishlists = createServerFn({ method: 'GET' }).handler(
       .groupBy(wishlists.id, users.name, users.email)
       .orderBy(desc(wishlists.createdAt))
 
-    return rows.map((r) => ({
+    return forRole(role, rows.map((r) => ({
       ...r,
       itemCount: Number(r.itemCount),
       createdAt: r.createdAt?.toISOString() ?? null,
-    }))
+    })))
   },
 )
 
 export const getAdminWishlistDetails = createServerFn({ method: 'GET' })
   .validator((data: unknown) => z.object({ wishlistId: z.string().uuid() }).parse(data))
   .handler(async ({ data }) => {
-    await requireAdmin('support_agent')
+    const caller = await requireAdmin('support_agent')
 
     const [wishlist] = await db
       .select({
@@ -57,6 +58,7 @@ export const getAdminWishlistDetails = createServerFn({ method: 'GET' })
       .limit(1)
 
     if (!wishlist) throw new Error('Wishlist not found')
+    await logView(caller, 'wishlist', data.wishlistId)
 
     const items = await db
       .select()

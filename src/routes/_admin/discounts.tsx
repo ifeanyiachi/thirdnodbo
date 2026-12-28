@@ -573,8 +573,7 @@ function DiscountRowItem({
     ? `${d.usageCount ?? 0}/${d.usageLimitTotal}`
     : `${d.usageCount ?? 0}`
 
-  const copyCode = (e: React.MouseEvent) => {
-    e.stopPropagation()
+  const copyCode = () => {
     navigator.clipboard.writeText(d.code)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
@@ -582,11 +581,15 @@ function DiscountRowItem({
 
   return (
     <div className="rounded-xl border border-border bg-card">
-      <button
-        type="button"
-        onClick={onToggleExpand}
-        className="flex w-full items-center gap-4 px-5 py-3.5 text-left transition-colors hover:bg-muted/40"
-      >
+      <div className="relative flex w-full items-center gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40">
+        {/* Covers the row, so the copy button can sit on top instead of inside it. */}
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          aria-expanded={expanded}
+          aria-label={`Details for ${d.code}`}
+          className="absolute inset-0 rounded-xl"
+        />
         <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
           <Percent className="size-4 text-muted-foreground" />
         </div>
@@ -597,7 +600,8 @@ function DiscountRowItem({
             <button
               type="button"
               onClick={copyCode}
-              className="text-muted-foreground hover:text-foreground"
+              aria-label={copied ? 'Copied' : `Copy ${d.code}`}
+              className="relative text-muted-foreground hover:text-foreground"
             >
               {copied ? <Check className="size-3 text-green-600" /> : <Copy className="size-3" />}
             </button>
@@ -625,7 +629,7 @@ function DiscountRowItem({
         ) : (
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         )}
-      </button>
+      </div>
 
       {expanded && (
         <div className="border-t border-border px-5 py-4">
