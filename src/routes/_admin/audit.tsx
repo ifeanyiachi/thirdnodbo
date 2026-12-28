@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Search,
   ChevronDown,
@@ -20,6 +20,7 @@ import {
   upsertAdminInternalNote,
   deleteAdminInternalNote,
 } from '@/lib/admin-audit.functions'
+import { toast } from 'sonner'
 import { cn, formatRelativeDate } from '@/lib/utils'
 
 export const Route = createFileRoute('/_admin/audit')({
@@ -35,6 +36,14 @@ export const Route = createFileRoute('/_admin/audit')({
 
 type LogRow = Awaited<ReturnType<typeof getAdminAuditLogs>>['items'][number]
 type NoteRow = Awaited<ReturnType<typeof getAdminInternalNotes>>['items'][number]
+type LogFilters = {
+  search: string
+  action: string
+  targetType: string
+  adminId: string
+  dateFrom: string
+  dateTo: string
+}
 type FilterOptions = Awaited<ReturnType<typeof getAuditFilterOptions>>
 
 const ACTION_COLORS: Record<string, string> = {
@@ -125,35 +134,48 @@ function LogsTab({
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [showFilters, setShowFilters] = useState(false)
 
-  const fetchLogs = useCallback(
-    async (opts?: { offset?: number; append?: boolean }) => {
-      setLoading(true)
-      try {
-        const result = await getAdminAuditLogs({
-          data: {
-            search: search.trim() || undefined,
-            action: actionFilter !== 'all' ? actionFilter : undefined,
-            targetType: targetTypeFilter !== 'all' ? targetTypeFilter : undefined,
-            adminId: adminFilter !== 'all' ? adminFilter : undefined,
-            dateFrom: dateFrom || undefined,
-            dateTo: dateTo || undefined,
-            offset: opts?.offset ?? 0,
-          },
-        })
-        if (opts?.append) {
-          setItems((prev) => [...prev, ...result.items])
-        } else {
-          setItems(result.items)
-        }
-        setTotal(result.total)
-        setHasMore(result.hasMore)
-        setNextOffset(result.nextOffset)
-      } finally {
-        setLoading(false)
+  // State set in the same event is not visible here yet, so a changed filter is passed in.
+  const fetchLogs = async (opts?: {
+    offset?: number
+    append?: boolean
+    changed?: Partial<LogFilters>
+  }) => {
+    const filters: LogFilters = {
+      search,
+      action: actionFilter,
+      targetType: targetTypeFilter,
+      adminId: adminFilter,
+      dateFrom,
+      dateTo,
+      ...opts?.changed,
+    }
+    setLoading(true)
+    try {
+      const result = await getAdminAuditLogs({
+        data: {
+          search: filters.search.trim() || undefined,
+          action: filters.action !== 'all' ? filters.action : undefined,
+          targetType: filters.targetType !== 'all' ? filters.targetType : undefined,
+          adminId: filters.adminId !== 'all' ? filters.adminId : undefined,
+          dateFrom: filters.dateFrom || undefined,
+          dateTo: filters.dateTo || undefined,
+          offset: opts?.offset ?? 0,
+        },
+      })
+      if (opts?.append) {
+        setItems((prev) => [...prev, ...result.items])
+      } else {
+        setItems(result.items)
       }
-    },
-    [search, actionFilter, targetTypeFilter, adminFilter, dateFrom, dateTo],
-  )
+      setTotal(result.total)
+      setHasMore(result.hasMore)
+      setNextOffset(result.nextOffset)
+    } catch {
+      toast.error('Could not load the activity log')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -169,7 +191,9 @@ function LogsTab({
     setDateFrom('')
     setDateTo('')
     setExpandedId(null)
-    setTimeout(() => fetchLogs(), 0)
+    fetchLogs({
+      changed: { search: '', action: 'all', targetType: 'all', adminId: 'all', dateFrom: '', dateTo: '' },
+    })
   }
 
   const hasActiveFilters =
@@ -226,7 +250,7 @@ function LogsTab({
                 onChange={(e) => {
                   setActionFilter(e.target.value)
                   setExpandedId(null)
-                  fetchLogs()
+                  fetchLogs({ changed: { action: e.target.value } })
                 }}
                 className="h-8 rounded-md border border-border bg-background px-2 text-xs"
               >
@@ -247,7 +271,7 @@ function LogsTab({
                 onChange={(e) => {
                   setTargetTypeFilter(e.target.value)
                   setExpandedId(null)
-                  fetchLogs()
+                  fetchLogs({ changed: { targetType: e.target.value } })
                 }}
                 className="h-8 rounded-md border border-border bg-background px-2 text-xs"
               >
@@ -268,7 +292,7 @@ function LogsTab({
                 onChange={(e) => {
                   setAdminFilter(e.target.value)
                   setExpandedId(null)
-                  fetchLogs()
+                  fetchLogs({ changed: { adminId: e.target.value } })
                 }}
                 className="h-8 rounded-md border border-border bg-background px-2 text-xs"
               >
@@ -290,7 +314,7 @@ function LogsTab({
                 onChange={(e) => {
                   setDateFrom(e.target.value)
                   setExpandedId(null)
-                  fetchLogs()
+                  fetchLogs({ changed: { dateFrom: e.target.value } })
                 }}
                 className="h-8 rounded-md border border-border bg-background px-2 text-xs"
               />
@@ -305,7 +329,7 @@ function LogsTab({
                 onChange={(e) => {
                   setDateTo(e.target.value)
                   setExpandedId(null)
-                  fetchLogs()
+                  fetchLogs({ changed: { dateTo: e.target.value } })
                 }}
                 className="h-8 rounded-md border border-border bg-background px-2 text-xs"
               />
@@ -498,36 +522,37 @@ function NotesTab() {
   const [formContent, setFormContent] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const fetchNotes = useCallback(
-    async (opts?: { offset?: number; append?: boolean }) => {
-      setLoading(true)
-      try {
-        const result = await getAdminInternalNotes({
-          data: {
-            search: search.trim() || undefined,
-            targetType: targetTypeFilter !== 'all' ? targetTypeFilter : undefined,
-            offset: opts?.offset ?? 0,
-          },
-        })
-        if (opts?.append) {
-          setItems((prev) => [...prev, ...result.items])
-        } else {
-          setItems(result.items)
-        }
-        setTotal(result.total)
-        setHasMore(result.hasMore)
-        setNextOffset(result.nextOffset)
-        setLoaded(true)
-      } finally {
-        setLoading(false)
+  const fetchNotes = async (opts?: { offset?: number; append?: boolean; targetType?: string }) => {
+    const targetType = opts?.targetType ?? targetTypeFilter
+    setLoading(true)
+    try {
+      const result = await getAdminInternalNotes({
+        data: {
+          search: search.trim() || undefined,
+          targetType: targetType !== 'all' ? targetType : undefined,
+          offset: opts?.offset ?? 0,
+        },
+      })
+      if (opts?.append) {
+        setItems((prev) => [...prev, ...result.items])
+      } else {
+        setItems(result.items)
       }
-    },
-    [search, targetTypeFilter],
-  )
-
-  if (!loaded && !loading) {
-    fetchNotes()
+      setTotal(result.total)
+      setHasMore(result.hasMore)
+      setNextOffset(result.nextOffset)
+      setLoaded(true)
+    } catch {
+      toast.error('Could not load the notes')
+    } finally {
+      setLoading(false)
+    }
   }
+
+  // Load once when the tab opens. Later loads come from the search, filter and form.
+  useEffect(() => {
+    void fetchNotes()
+  }, [])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -564,6 +589,8 @@ function NotesTab() {
       })
       setShowForm(false)
       fetchNotes()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the note')
     } finally {
       setSaving(false)
     }
@@ -571,8 +598,12 @@ function NotesTab() {
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this note?')) return
-    await deleteAdminInternalNote({ data: { id } })
-    fetchNotes()
+    try {
+      await deleteAdminInternalNote({ data: { id } })
+      fetchNotes()
+    } catch {
+      toast.error('Could not delete the note')
+    }
   }
 
   return (
@@ -592,7 +623,7 @@ function NotesTab() {
             value={targetTypeFilter}
             onChange={(e) => {
               setTargetTypeFilter(e.target.value)
-              fetchNotes()
+              fetchNotes({ targetType: e.target.value })
             }}
             className="h-8 rounded-md border border-border bg-background px-2 text-xs"
           >

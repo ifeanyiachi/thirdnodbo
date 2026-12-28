@@ -425,31 +425,6 @@ export const deleteCronJob = createServerFn({ method: 'GET' })
     return { deleted: true }
   })
 
-export const updateCronJobRunStatus = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      slug: string
-      status: 'success' | 'failure' | 'running'
-      durationMs?: number
-      error?: string
-    }) => input,
-  )
-  .handler(async ({ data }) => {
-    const [row] = await db
-      .update(cronJobs)
-      .set({
-        lastRunAt: new Date(),
-        lastRunStatus: data.status,
-        lastRunDurationMs: data.durationMs ?? null,
-        lastRunError: data.status === 'failure' ? (data.error ?? null) : null,
-        updatedAt: new Date(),
-      })
-      .where(eq(cronJobs.slug, data.slug))
-      .returning()
-
-    return row ?? null
-  })
-
 export const triggerCronJob = createServerFn({ method: 'GET' })
   .validator((input: { id: string }) => input)
   .handler(async ({ data }) => {
