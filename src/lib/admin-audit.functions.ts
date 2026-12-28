@@ -1,3 +1,4 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import {
   eq,
@@ -32,8 +33,10 @@ export async function logAdminAction(
       targetId: targetId ?? undefined,
       details: details ?? {},
     })
-  } catch {
-    // logging should never break the main operation
+  } catch (error) {
+    // Logging must not break the main operation, but a lost entry must be visible.
+    // Report the cause: the query error itself repeats the entry's details.
+    console.error(`Audit log entry lost: ${action}`, error instanceof Error ? (error.cause ?? error) : error)
   }
 }
 
@@ -213,38 +216,39 @@ export const getAdminInternalNotes = createServerFn({ method: 'GET' })
     }
   })
 
+const internalNoteSchema = z.object({
+  id: z.uuid().optional(),
+  targetType: z.string().trim().min(1).max(50),
+  targetId: z.string().trim(),
+  content: z.string().trim().min(1).max(5000),
+})
+
 export const upsertAdminInternalNote = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      id?: string
-      targetType: string
-      targetId: string
-      content: string
-    }) => input,
-  )
+  .validator((input: z.input<typeof internalNoteSchema>) => internalNoteSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin()
 
+    // An edit keeps the note's own target, so the log cannot name a different record.
+    let target: { targetType: string; targetId: string } | undefined
     if (data.id) {
-      await db
+      ;[target] = await db
         .update(adminInternalNotes)
-        .set({ content: data.content.trim(), updatedAt: new Date() })
+        .set({ content: data.content, updatedAt: new Date() })
         .where(eq(adminInternalNotes.id, data.id))
+        .returning({ targetType: adminInternalNotes.targetType, targetId: adminInternalNotes.targetId })
+      if (!target) throw new Error('Note not found')
     } else {
-      await db.insert(adminInternalNotes).values({
-        adminId: userId,
-        targetType: data.targetType,
-        targetId: data.targetId,
-        content: data.content.trim(),
-      })
+      if (!z.uuid().safeParse(data.targetId).success) throw new Error('Target ID must be a UUID')
+      target = { targetType: data.targetType, targetId: data.targetId }
+      await db.insert(adminInternalNotes).values({ adminId: userId, ...target, content: data.content })
     }
 
     await logAdminAction(
       userId,
       data.id ? 'update_internal_note' : 'create_internal_note',
-      data.targetType,
-      data.targetId,
-      { noteContent: data.content.trim().slice(0, 200) },
+      target.targetType,
+      target.targetId,
+      { noteContent: data.content.slice(0, 200) },
     )
 
     return { ok: true }

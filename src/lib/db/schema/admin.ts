@@ -20,7 +20,8 @@ export const adminActionLogs = pgTable(
       .references(() => users.id),
     action: varchar({ length: 100 }).notNull(),
     targetType: varchar('target_type', { length: 50 }).notNull(),
-    targetId: uuid('target_id'),
+    /** Text, not uuid: some targets have other ids, such as the 'default' AI settings row. */
+    targetId: text('target_id'),
     details: jsonb().default({}),
     ipAddress: varchar('ip_address', { length: 45 }),
     createdAt: timestamp('created_at').defaultNow(),
