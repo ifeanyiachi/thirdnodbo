@@ -1,17 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { eq } from 'drizzle-orm'
+import { and, eq, gt, isNull } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db'
-import { users } from './db/schema'
-
-export const getSession = createServerFn({ method: 'GET' }).handler(
-  async () => {
-    const headers = getRequestHeaders()
-    const session = await auth.api.getSession({ headers })
-    return session
-  },
-)
+import { sessions, users } from './db/schema'
 
 export const getAdminSession = createServerFn({ method: 'GET' }).handler(
   async () => {
@@ -19,12 +11,25 @@ export const getAdminSession = createServerFn({ method: 'GET' }).handler(
     const session = await auth.api.getSession({ headers })
     if (!session) return null
     const [row] = await db
-      .select({ adminRole: users.adminRole })
-      .from(users)
-      .where(eq(users.id, session.user.id))
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        adminRole: users.adminRole,
+      })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .where(
+        and(
+          eq(sessions.id, session.session.id),
+          gt(sessions.expiresAt, new Date()),
+          eq(users.status, 'active'),
+          isNull(users.deletedAt),
+        ),
+      )
       .limit(1)
     if (!row?.adminRole) return null
-    return { user: { ...session.user, adminRole: row.adminRole } }
+    return { user: { ...row, adminRole: row.adminRole } }
   },
 )
 

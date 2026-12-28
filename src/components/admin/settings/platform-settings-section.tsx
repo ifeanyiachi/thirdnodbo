@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 
 type SettingRow = Awaited<ReturnType<typeof getPlatformSettings>>[number]
 
-export function PlatformSettingsSection({ items }: { items: SettingRow[] }) {
+export function PlatformSettingsSection({ items, canEdit }: { items: SettingRow[]; canEdit: boolean }) {
   const router = useRouter()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
@@ -61,6 +61,7 @@ export function PlatformSettingsSection({ items }: { items: SettingRow[] }) {
       <div className="mb-4">
         <p className="text-sm text-muted-foreground">
           {items.length} setting{items.length !== 1 ? 's' : ''} configured. These values control platform behavior.
+          {!canEdit && ' Only a super admin can change them.'}
         </p>
       </div>
 
@@ -92,7 +93,7 @@ export function PlatformSettingsSection({ items }: { items: SettingRow[] }) {
                   )}
                 </div>
 
-                {editingId !== item.id && (
+                {canEdit && editingId !== item.id && (
                   <Button
                     size="icon-xs"
                     variant="ghost"

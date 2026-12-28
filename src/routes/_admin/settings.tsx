@@ -5,6 +5,7 @@ import {
   getPlatformSettings,
   getFeatureFlags,
 } from '@/lib/admin-settings.functions'
+import { Route as AdminRoute } from '@/routes/_admin'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CountBadge } from '@/components/admin/count-badge'
 import { PlatformSettingsSection } from '@/components/admin/settings/platform-settings-section'
@@ -27,6 +28,8 @@ export const Route = createFileRoute('/_admin/settings')({
 function SettingsPage() {
   const { smtpConfig, hasEnvFallback, sesRegion, templates, settings, flags } =
     Route.useLoaderData()
+  const { user } = AdminRoute.useRouteContext()
+  const isSuperAdmin = user.adminRole === 'super_admin'
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
@@ -52,7 +55,7 @@ function SettingsPage() {
               Feature Flags
               <CountBadge count={flags.length} />
             </TabsTrigger>
-            <TabsTrigger value="smtp">Email Delivery</TabsTrigger>
+            {isSuperAdmin && <TabsTrigger value="smtp">Email Delivery</TabsTrigger>}
             <TabsTrigger value="templates">
               Email Templates
               <CountBadge count={templates.length} />
@@ -60,20 +63,22 @@ function SettingsPage() {
           </TabsList>
 
           <TabsContent value="settings">
-            <PlatformSettingsSection items={settings} />
+            <PlatformSettingsSection items={settings} canEdit={isSuperAdmin} />
           </TabsContent>
 
           <TabsContent value="flags">
             <FeatureFlagsSection items={flags} />
           </TabsContent>
 
-          <TabsContent value="smtp">
-            <SmtpSection
-              initialConfig={smtpConfig}
-              hasEnvFallback={hasEnvFallback}
-              sesRegion={sesRegion}
-            />
-          </TabsContent>
+          {isSuperAdmin && (
+            <TabsContent value="smtp">
+              <SmtpSection
+                initialConfig={smtpConfig}
+                hasEnvFallback={hasEnvFallback}
+                sesRegion={sesRegion}
+              />
+            </TabsContent>
+          )}
 
           <TabsContent value="templates">
             <TemplatesSection items={templates} />

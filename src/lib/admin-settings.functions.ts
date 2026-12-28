@@ -10,6 +10,12 @@ import { logAdminAction } from './admin-audit.functions'
 
 const PASSWORD_MASK = '••••••••'
 
+// These hold encrypted secrets and have their own functions. The generic platform
+// settings functions must neither return nor change them.
+function isSecretSettingKey(key: string): boolean {
+  return key === 'smtp_config' || key.startsWith('cron_')
+}
+
 export const getAdminSettingsData = createServerFn({ method: 'GET' }).handler(
   async () => {
     await requireAdmin()
@@ -91,13 +97,13 @@ const saveSmtpConfigSchema = z.object({
   password: z.string().min(1).max(500),
   fromEmail: z.string().min(1).max(255),
   fromName: z.string().max(255),
-  encryption: z.enum(['tls', 'ssl', 'none']),
+  encryption: z.enum(['tls', 'ssl']),
 })
 
 export const saveSmtpConfig = createServerFn({ method: 'POST' })
   .validator((data: unknown) => saveSmtpConfigSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('super_admin')
 
     let passwordEncrypted: string
 
@@ -108,7 +114,22 @@ export const saveSmtpConfig = createServerFn({ method: 'POST' })
         .where(eq(platformSettings.key, 'smtp_config'))
         .limit(1)
       if (!existing) throw new Error('No existing config to preserve password from')
-      const stored = existing.value as { passwordEncrypted: string }
+      const stored = existing.value as {
+        host: string
+        port: number
+        username: string
+        encryption: string
+        passwordEncrypted: string
+      }
+      // Otherwise the saved password could be sent to a server someone else controls.
+      if (
+        stored.host !== data.host ||
+        stored.port !== data.port ||
+        stored.username !== data.username ||
+        stored.encryption !== data.encryption
+      ) {
+        throw new Error('Enter the SMTP password again to change the host, port, username or encryption')
+      }
       passwordEncrypted = stored.passwordEncrypted
     } else {
       passwordEncrypted = encrypt(data.password)
@@ -150,7 +171,7 @@ export const saveSmtpConfig = createServerFn({ method: 'POST' })
 
 export const deleteSmtpConfig = createServerFn({ method: 'POST' }).handler(
   async () => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('super_admin')
     await db
       .delete(platformSettings)
       .where(eq(platformSettings.key, 'smtp_config'))
@@ -166,7 +187,7 @@ const testSmtpConnectionSchema = z.object({
 export const testSmtpConnection = createServerFn({ method: 'POST' })
   .validator((data: unknown) => testSmtpConnectionSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('super_admin')
 
     const result = await sendEmail({
       to: data.recipientEmail,
@@ -298,7 +319,7 @@ export const getPlatformSettings = createServerFn({ method: 'GET' }).handler(
       .select()
       .from(platformSettings)
       .orderBy(platformSettings.key)
-    return rows.map((r) => ({
+    return rows.filter((r) => !isSecretSettingKey(r.key)).map((r) => ({
       id: r.id,
       key: r.key,
       valueJson: JSON.stringify(r.value),
@@ -316,17 +337,19 @@ const updatePlatformSettingSchema = z.object({
 export const updatePlatformSetting = createServerFn({ method: 'POST' })
   .validator((data: unknown) => updatePlatformSettingSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('super_admin')
     const [row] = await db
       .select({ key: platformSettings.key })
       .from(platformSettings)
       .where(eq(platformSettings.id, data.id))
       .limit(1)
+    if (!row) throw new Error('Setting not found')
+    if (isSecretSettingKey(row.key)) throw new Error('This setting cannot be changed here')
     await db
       .update(platformSettings)
       .set({ value: data.value, updatedAt: new Date() })
       .where(eq(platformSettings.id, data.id))
-    await logAdminAction(userId, 'update_platform_setting', 'platform_setting', data.id, { key: row?.key })
+    await logAdminAction(userId, 'update_platform_setting', 'platform_setting', data.id, { key: row.key })
     return { ok: true }
   })
 

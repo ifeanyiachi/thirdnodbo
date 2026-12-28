@@ -28,7 +28,7 @@ type SmtpForm = {
   password: string
   fromEmail: string
   fromName: string
-  encryption: 'tls' | 'ssl' | 'none'
+  encryption: 'tls' | 'ssl'
 }
 
 const EMPTY_SMTP: SmtpForm = {
@@ -68,7 +68,7 @@ export function SmtpSection({
           password: initialConfig.password,
           fromEmail: initialConfig.fromEmail,
           fromName: initialConfig.fromName,
-          encryption: initialConfig.encryption,
+          encryption: initialConfig.encryption === 'none' ? 'tls' : initialConfig.encryption,
         }
       : EMPTY_SMTP,
   )
@@ -81,6 +81,15 @@ export function SmtpSection({
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
   const hasDbConfig = !!initialConfig
+
+  // The saved password only works with the server it was entered for.
+  const needsPassword =
+    !!initialConfig &&
+    form.password === initialConfig.password &&
+    (form.host.trim() !== initialConfig.host ||
+      (parseInt(form.port) || 587) !== initialConfig.port ||
+      form.username.trim() !== initialConfig.username ||
+      form.encryption !== initialConfig.encryption)
 
   async function handleSave() {
     if (!form.host.trim() || !form.fromEmail.trim()) return
@@ -223,8 +232,14 @@ export function SmtpSection({
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               placeholder="••••••••"
+              aria-describedby={needsPassword ? 'smtp-password-hint' : undefined}
               className={inputClass}
             />
+            {needsPassword && (
+              <p id="smtp-password-hint" className="text-xs text-destructive">
+                Enter the password again to change the host, port, username or encryption.
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <label htmlFor="smtp-from-email" className="text-sm font-medium text-foreground">From Email</label>
@@ -260,13 +275,12 @@ export function SmtpSection({
             >
               <option value="tls">TLS (recommended)</option>
               <option value="ssl">SSL</option>
-              <option value="none">None</option>
             </select>
           </div>
         </div>
 
         <div className="mt-5 flex items-center gap-2">
-          <Button onClick={handleSave} disabled={isPending || !form.host.trim() || !form.fromEmail.trim()}>
+          <Button onClick={handleSave} disabled={isPending || needsPassword || !form.host.trim() || !form.fromEmail.trim()}>
             {isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {isPending ? 'Saving...' : 'Save Configuration'}
           </Button>
