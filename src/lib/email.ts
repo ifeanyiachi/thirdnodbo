@@ -3,7 +3,7 @@ import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
 import { eq } from 'drizzle-orm'
 import { db } from './db'
 import { platformSettings, emailTemplates } from './db/schema'
-import { decrypt } from './crypto'
+import { decryptFor } from './crypto'
 
 export type SmtpConfig = {
   host: string
@@ -32,7 +32,7 @@ export async function getSmtpConfig(): Promise<SmtpConfig | null> {
 
   return {
     ...stored,
-    password: decrypt(stored.passwordEncrypted),
+    password: decryptFor('smtp.password', stored.passwordEncrypted),
   }
 }
 

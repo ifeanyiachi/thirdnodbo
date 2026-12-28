@@ -10,7 +10,7 @@ import {
   updateCronJob,
 } from './admin-cron.functions'
 import { cronUrl } from './cron-url'
-import { decrypt } from './crypto'
+import { decryptFor } from './crypto'
 import { adminActionLogs, cronJobs, platformSettings } from './db/schema'
 
 const BAD_ENDPOINTS = [
@@ -75,7 +75,7 @@ describe('connections', () => {
     expect((await getCronConnections()).general.appUrl).toBe('http://localhost:3000')
     const [row] = await testDb.select().from(platformSettings)
     expect(Object.keys(row.value as object)).toEqual(['cronSecretEncrypted'])
-    expect(decrypt((row.value as { cronSecretEncrypted: string }).cronSecretEncrypted)).toBe('the-cron-secret')
+    expect(decryptFor('cron.secret', (row.value as { cronSecretEncrypted: string }).cronSecretEncrypted)).toBe('the-cron-secret')
   })
 
   it('never save the mask as a secret', async () => {

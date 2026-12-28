@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq } from 'drizzle-orm'
 import { db } from './db'
 import { platformSettings, emailTemplates, featureFlags } from './db/schema'
-import { encrypt } from './crypto'
+import { encryptFor } from './crypto'
 import { sendEmail, interpolateTemplate } from './email'
 import { requireAdmin } from './admin-session'
 import { isEditablePlatformSetting, PLATFORM_SETTING_SCHEMAS } from './platform-setting-schemas'
@@ -134,7 +134,7 @@ export const saveSmtpConfig = createServerFn({ method: 'POST' })
       }
       passwordEncrypted = stored.passwordEncrypted
     } else {
-      passwordEncrypted = encrypt(data.password)
+      passwordEncrypted = encryptFor('smtp.password', data.password)
     }
 
     const value = {
