@@ -4,7 +4,8 @@ import { eq } from 'drizzle-orm'
 import { db } from './db'
 import { aiAgentSettings, aiAgentUsage } from './db/schema'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, insertAdminLog } from './admin-log'
+import { withTransaction } from './db/transaction'
 
 function maskApiKey(key: string | null): string | null {
   if (!key) return null
@@ -95,25 +96,14 @@ export const saveAdminAiSettings = createServerFn({ method: 'POST' })
     if (data.guestMessageLimit !== undefined) updateData.guestMessageLimit = data.guestMessageLimit
     if (data.guestLimitPeriod !== undefined) updateData.guestLimitPeriod = data.guestLimitPeriod
 
-    const [existing] = await db
-      .select({ id: aiAgentSettings.id })
-      .from(aiAgentSettings)
-      .where(eq(aiAgentSettings.id, 'default'))
-      .limit(1)
-
-    if (existing) {
-      await db
-        .update(aiAgentSettings)
-        .set(updateData)
-        .where(eq(aiAgentSettings.id, 'default'))
-    } else {
-      await db.insert(aiAgentSettings).values({
-        id: 'default',
-        ...updateData,
-      })
-    }
-
-    await logAdminAction(userId, 'ai_settings_update', 'ai_agent_settings', 'default')
+    await withTransaction(async (tx) => {
+      const [before] = await tx.select().from(aiAgentSettings).where(eq(aiAgentSettings.id, 'default')).limit(1)
+      await tx
+        .insert(aiAgentSettings)
+        .values({ id: 'default', ...updateData })
+        .onConflictDoUpdate({ target: aiAgentSettings.id, set: updateData })
+      await insertAdminLog(tx, userId, 'ai_settings_update', 'ai_agent_settings', 'default', changes(before, updateData))
+    })
     return { success: true }
   })
 

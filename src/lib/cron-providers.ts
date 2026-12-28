@@ -127,12 +127,11 @@ export async function qstashResumeSchedule(
 
 export async function syncJobToQStash(
   token: string,
-  baseUrl: string,
+  destinationUrl: string,
   job: CronJobInput,
   cronSecret: string,
   existingSchedules: QStashSchedule[],
 ): Promise<SyncResult> {
-  const destinationUrl = `${baseUrl}${job.endpoint}`
   const existing = existingSchedules.find((s) => s.scheduleId === job.slug)
 
   if (!job.isEnabled) {

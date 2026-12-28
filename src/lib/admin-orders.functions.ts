@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import {
   orders,
@@ -240,7 +240,7 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
       .set({ status: data.status, updatedAt: new Date() })
       .where(eq(orders.id, data.orderId))
 
-    await logAdminAction(userId, 'update_order_status', 'order', data.orderId, { status: data.status })
+    await logAdminAction(userId, 'update_order_status', 'order', data.orderId, changes(current, { status: data.status }))
 
     return { success: true }
   })
@@ -279,12 +279,13 @@ export const updateOrderItemFulfillment = createServerFn({ method: 'POST' })
       updates.deliveredAt = new Date()
     }
 
+    const [before] = await db.select().from(orderItems).where(eq(orderItems.id, data.itemId)).limit(1)
     await db
       .update(orderItems)
       .set(updates)
       .where(eq(orderItems.id, data.itemId))
 
-    await logAdminAction(userId, 'update_fulfillment', 'order_item', data.itemId, { fulfillmentStatus: data.fulfillmentStatus })
+    await logAdminAction(userId, 'update_fulfillment', 'order_item', data.itemId, changes(before, updates))
 
     return { success: true }
   })

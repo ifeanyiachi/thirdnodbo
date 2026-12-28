@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, and, isNull, ilike, inArray, desc, asc, count, sql } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import { withTransaction } from './db/transaction'
 import {
@@ -213,8 +213,11 @@ export const upsertAdminProduct = createServerFn({ method: 'POST' })
 
     const result = await withTransaction(async (tx) => {
       let productId: string
+      let changed: Record<string, unknown> = {}
 
       if (productData.id) {
+        const [before] = await tx.select().from(products).where(eq(products.id, productData.id)).limit(1)
+        changed = changes(before, productData)
         await tx
           .update(products)
           .set({
@@ -282,12 +285,15 @@ export const upsertAdminProduct = createServerFn({ method: 'POST' })
         }
       }
 
-      return { id: productId }
+      return { id: productId, changed }
     })
 
-    await logAdminAction(userId, data.id ? 'update_product' : 'create_product', 'product', result.id, { name: data.name })
+    await logAdminAction(userId, data.id ? 'update_product' : 'create_product', 'product', result.id, {
+      name: data.name,
+      ...result.changed,
+    })
 
-    return result
+    return { id: result.id }
   })
 
 const deleteProductSchema = z.uuid()
@@ -343,6 +349,7 @@ export const upsertAdminVariant = createServerFn({ method: 'POST' })
     const { userId } = await requireAdmin('admin')
 
     if (data.id) {
+      const [before] = await db.select().from(productVariants).where(eq(productVariants.id, data.id)).limit(1)
       await db
         .update(productVariants)
         .set({
@@ -356,7 +363,10 @@ export const upsertAdminVariant = createServerFn({ method: 'POST' })
         })
         .where(eq(productVariants.id, data.id))
 
-      await logAdminAction(userId, 'update_variant', 'product_variant', data.id, { name: data.name })
+      await logAdminAction(userId, 'update_variant', 'product_variant', data.id, {
+        name: data.name,
+        ...changes(before, data),
+      })
 
       return { id: data.id }
     }

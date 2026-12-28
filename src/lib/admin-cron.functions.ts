@@ -1,10 +1,13 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, asc } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, insertAdminLog, logAdminAction } from './admin-log'
 import { db } from './db'
 import { cronJobs, platformSettings } from './db/schema'
 import { encrypt } from './crypto'
+import { CRON_ENDPOINT, cronUrl } from './cron-url'
+import { withTransaction } from './db/transaction'
 import { env } from './env'
 import {
   generateWranglerCronConfig,
@@ -31,7 +34,20 @@ type UpstashConfig = {
 
 type GeneralCronConfig = {
   cronSecretEncrypted: string
-  appUrl: string
+}
+
+const text = (max: number) => z.string().trim().min(1).max(max)
+const endpointSchema = z.string().trim().regex(CRON_ENDPOINT, 'Must look like /api/cron/job-name')
+const slugSchema = z.string().trim().regex(/^[a-z0-9-]{1,100}$/, 'Use lowercase letters, numbers and hyphens')
+const providerSchema = z.enum(['cloudflare', 'upstash', 'manual'])
+const jobIdSchema = z.object({ id: z.uuid() })
+const connectionSchema = z.object({ provider: z.enum(['cloudflare', 'upstash', 'general']) })
+
+/** The saved secret when the form still shows the mask, or the new one encrypted. */
+function keepOrEncrypt(input: string, saved: string | undefined): string {
+  if (input !== PASSWORD_MASK) return encrypt(input)
+  if (!saved) throw new Error('Enter the secret')
+  return saved
 }
 
 async function getDbSetting<T>(key: string): Promise<T | null> {
@@ -43,21 +59,33 @@ async function getDbSetting<T>(key: string): Promise<T | null> {
   return row ? (row.value as T) : null
 }
 
-async function upsertDbSetting(key: string, value: unknown, description: string) {
-  const [existing] = await db
-    .select({ id: platformSettings.id })
-    .from(platformSettings)
-    .where(eq(platformSettings.key, key))
-    .limit(1)
-
-  if (existing) {
-    await db
-      .update(platformSettings)
-      .set({ value, updatedAt: new Date() })
+/** Saves or removes a connection together with its log entry. */
+async function writeConnection(
+  userId: string,
+  provider: 'cloudflare' | 'upstash' | 'general',
+  value: Record<string, unknown> | null,
+  description?: string,
+) {
+  const key = `cron_${provider}`
+  await withTransaction(async (tx) => {
+    const [before] = await tx
+      .select({ value: platformSettings.value })
+      .from(platformSettings)
       .where(eq(platformSettings.key, key))
-  } else {
-    await db.insert(platformSettings).values({ key, value, description })
-  }
+      .limit(1)
+    if (value) {
+      await tx
+        .insert(platformSettings)
+        .values({ key, value, description })
+        .onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedAt: new Date() } })
+    } else {
+      await tx.delete(platformSettings).where(eq(platformSettings.key, key))
+    }
+    await insertAdminLog(tx, userId, value ? 'save_cron_connection' : 'delete_cron_connection', 'platform_setting', key, {
+      provider,
+      ...(value ? changes(before?.value as object, value) : {}),
+    })
+  })
 }
 
 async function resolveCloudflareCredentials(): Promise<{
@@ -102,24 +130,11 @@ async function resolveUpstashCredentials(): Promise<{
   return null
 }
 
-async function resolveGeneralCredentials(): Promise<{
-  cronSecret: string
-  appUrl: string
-  source: 'db' | 'env'
-} | null> {
+async function resolveCronSecret(): Promise<string | null> {
   const { decrypt } = await import('./crypto')
   const dbConfig = await getDbSetting<GeneralCronConfig>('cron_general')
-  if (dbConfig?.cronSecretEncrypted && dbConfig.appUrl) {
-    return {
-      cronSecret: decrypt(dbConfig.cronSecretEncrypted),
-      appUrl: dbConfig.appUrl,
-      source: 'db',
-    }
-  }
-  if (env.CRON_SECRET && env.THIRDNOD_URL) {
-    return { cronSecret: env.CRON_SECRET, appUrl: env.THIRDNOD_URL, source: 'env' }
-  }
-  return null
+  if (dbConfig?.cronSecretEncrypted) return decrypt(dbConfig.cronSecretEncrypted)
+  return env.CRON_SECRET ?? null
 }
 
 const SYSTEM_CRON_JOBS = [
@@ -252,7 +267,7 @@ export const getCronJobs = createServerFn({ method: 'GET' }).handler(
   },
 )
 
-export const seedSystemCronJobs = createServerFn({ method: 'GET' }).handler(
+export const seedSystemCronJobs = createServerFn({ method: 'POST' }).handler(
   async () => {
     const { userId } = await requireAdmin('admin')
 
@@ -288,18 +303,18 @@ export const seedSystemCronJobs = createServerFn({ method: 'GET' }).handler(
   },
 )
 
-export const createCronJob = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      name: string
-      slug: string
-      description?: string
-      endpoint: string
-      schedule: string
-      timezone?: string
-      provider: 'cloudflare' | 'upstash' | 'manual'
-    }) => input,
-  )
+const createCronJobSchema = z.object({
+  name: text(100),
+  slug: slugSchema,
+  description: z.string().trim().max(1000).optional(),
+  endpoint: endpointSchema,
+  schedule: text(100),
+  timezone: text(50).optional(),
+  provider: providerSchema,
+})
+
+export const createCronJob = createServerFn({ method: 'POST' })
+  .validator((input: z.input<typeof createCronJobSchema>) => createCronJobSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -330,23 +345,17 @@ export const createCronJob = createServerFn({ method: 'GET' })
 
     await logAdminAction(userId, 'create_cron_job', 'cron_jobs', row.id, {
       slug: data.slug,
+      endpoint: data.endpoint,
+      schedule: data.schedule,
     })
 
     return row
   })
 
-export const updateCronJob = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      id: string
-      name?: string
-      description?: string
-      endpoint?: string
-      schedule?: string
-      timezone?: string
-      provider?: 'cloudflare' | 'upstash' | 'manual'
-    }) => input,
-  )
+const updateCronJobSchema = createCronJobSchema.omit({ slug: true }).partial().extend({ id: z.uuid() })
+
+export const updateCronJob = createServerFn({ method: 'POST' })
+  .validator((input: z.input<typeof updateCronJobSchema>) => updateCronJobSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -362,6 +371,7 @@ export const updateCronJob = createServerFn({ method: 'GET' })
 
     cleanUpdates.updatedAt = new Date()
 
+    const [before] = await db.select().from(cronJobs).where(eq(cronJobs.id, id)).limit(1)
     const [row] = await db
       .update(cronJobs)
       .set(cleanUpdates)
@@ -372,14 +382,16 @@ export const updateCronJob = createServerFn({ method: 'GET' })
 
     await logAdminAction(userId, 'update_cron_job', 'cron_jobs', id, {
       slug: row.slug,
-      fields: Object.keys(cleanUpdates),
+      ...changes(before, cleanUpdates),
     })
 
     return row
   })
 
-export const toggleCronJob = createServerFn({ method: 'GET' })
-  .validator((input: { id: string; isEnabled: boolean }) => input)
+export const toggleCronJob = createServerFn({ method: 'POST' })
+  .validator((input: { id: string; isEnabled: boolean }) =>
+    jobIdSchema.extend({ isEnabled: z.boolean() }).parse(input),
+  )
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -402,8 +414,8 @@ export const toggleCronJob = createServerFn({ method: 'GET' })
     return row
   })
 
-export const deleteCronJob = createServerFn({ method: 'GET' })
-  .validator((input: { id: string }) => input)
+export const deleteCronJob = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => jobIdSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -425,8 +437,8 @@ export const deleteCronJob = createServerFn({ method: 'GET' })
     return { deleted: true }
   })
 
-export const triggerCronJob = createServerFn({ method: 'GET' })
-  .validator((input: { id: string }) => input)
+export const triggerCronJob = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => jobIdSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -438,10 +450,9 @@ export const triggerCronJob = createServerFn({ method: 'GET' })
 
     if (!job) throw new Error('Cron job not found')
 
-    const generalCreds = await resolveGeneralCredentials()
-    if (!generalCreds) throw new Error('General cron config missing. Add CRON_SECRET and App URL in Connections.')
-    const baseUrl = generalCreds.appUrl
-    const cronSecret = generalCreds.cronSecret
+    const url = cronUrl(job.endpoint)
+    const cronSecret = await resolveCronSecret()
+    if (!cronSecret) throw new Error('Cron secret missing. Add it in Connections or set CRON_SECRET.')
 
     await db
       .update(cronJobs)
@@ -451,14 +462,16 @@ export const triggerCronJob = createServerFn({ method: 'GET' })
     const startTime = Date.now()
 
     try {
-      const res = await fetch(`${baseUrl}${job.endpoint}`, {
+      const res = await fetch(url, {
         method: 'GET',
         headers: { Authorization: `Bearer ${cronSecret}` },
+        // A redirect could lead off the main app.
+        redirect: 'error',
       })
 
       const durationMs = Date.now() - startTime
       const status = res.ok ? 'success' : 'failure'
-      const error = res.ok ? null : `HTTP ${res.status}: ${await res.text().catch(() => 'Unknown error')}`
+      const error = res.ok ? null : `HTTP ${res.status}: ${(await res.text().catch(() => 'Unknown error')).slice(0, 500)}`
 
       await db
         .update(cronJobs)
@@ -520,7 +533,7 @@ export const getCloudflareTriggers = createServerFn({ method: 'GET' }).handler(
   },
 )
 
-export const syncAllToCloudflare = createServerFn({ method: 'GET' }).handler(
+export const syncAllToCloudflare = createServerFn({ method: 'POST' }).handler(
   async () => {
     const { userId } = await requireAdmin('admin')
     const creds = await resolveCloudflareCredentials()
@@ -558,16 +571,14 @@ export const getQStashSchedules = createServerFn({ method: 'GET' }).handler(
   },
 )
 
-export const syncAllToQStash = createServerFn({ method: 'GET' }).handler(
+export const syncAllToQStash = createServerFn({ method: 'POST' }).handler(
   async () => {
     const { userId } = await requireAdmin('admin')
     const upstashCreds = await resolveUpstashCredentials()
     if (!upstashCreds) throw new Error('Upstash QStash not configured. Add credentials in Connections or set QSTASH_TOKEN env var.')
-    const generalCreds = await resolveGeneralCredentials()
-    if (!generalCreds) throw new Error('General cron config missing. Add CRON_SECRET and App URL in Connections.')
+    const cronSecret = await resolveCronSecret()
+    if (!cronSecret) throw new Error('Cron secret missing. Add it in Connections or set CRON_SECRET.')
     const token = upstashCreds.token
-    const cronSecret = generalCreds.cronSecret
-    const baseUrl = generalCreds.appUrl
 
     const rows = await db
       .select()
@@ -582,7 +593,7 @@ export const syncAllToQStash = createServerFn({ method: 'GET' }).handler(
       try {
         const result = await syncJobToQStash(
           token,
-          baseUrl,
+          cronUrl(row.endpoint),
           {
             slug: row.slug,
             endpoint: row.endpoint,
@@ -625,17 +636,15 @@ export const syncAllToQStash = createServerFn({ method: 'GET' }).handler(
   },
 )
 
-export const syncOneToQStash = createServerFn({ method: 'GET' })
-  .validator((input: { id: string }) => input)
+export const syncOneToQStash = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => jobIdSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
     const upstashCreds = await resolveUpstashCredentials()
     if (!upstashCreds) throw new Error('Upstash QStash not configured. Add credentials in Connections or set QSTASH_TOKEN env var.')
-    const generalCreds = await resolveGeneralCredentials()
-    if (!generalCreds) throw new Error('General cron config missing. Add CRON_SECRET and App URL in Connections.')
+    const cronSecret = await resolveCronSecret()
+    if (!cronSecret) throw new Error('Cron secret missing. Add it in Connections or set CRON_SECRET.')
     const token = upstashCreds.token
-    const cronSecret = generalCreds.cronSecret
-    const baseUrl = generalCreds.appUrl
 
     const [job] = await db
       .select()
@@ -649,7 +658,7 @@ export const syncOneToQStash = createServerFn({ method: 'GET' })
     const existing = await qstashListSchedules(token)
     const result = await syncJobToQStash(
       token,
-      baseUrl,
+      cronUrl(job.endpoint),
       {
         slug: job.slug,
         endpoint: job.endpoint,
@@ -680,8 +689,8 @@ export const syncOneToQStash = createServerFn({ method: 'GET' })
     return { action: result.action, scheduleId: result.scheduleId }
   })
 
-export const removeFromQStash = createServerFn({ method: 'GET' })
-  .validator((input: { id: string }) => input)
+export const removeFromQStash = createServerFn({ method: 'POST' })
+  .validator((input: { id: string }) => jobIdSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
     const upstashCreds = await resolveUpstashCredentials()
@@ -741,88 +750,67 @@ export const getCronConnections = createServerFn({ method: 'GET' }).handler(
         envConfigured: !!env.QSTASH_TOKEN,
       },
       general: {
-        configured: !!((generalConfig?.cronSecretEncrypted || env.CRON_SECRET) && (generalConfig?.appUrl || env.THIRDNOD_URL)),
+        configured: !!(generalConfig?.cronSecretEncrypted || env.CRON_SECRET),
         source: generalConfig?.cronSecretEncrypted ? 'db' as const : (env.CRON_SECRET ? 'env' as const : null),
-        appUrl: generalConfig?.appUrl ?? env.THIRDNOD_URL ?? '',
+        // Not editable: requests to it carry the secret.
+        appUrl: env.THIRDNOD_URL,
         hasCronSecret: !!(generalConfig?.cronSecretEncrypted || env.CRON_SECRET),
-        envConfigured: !!(env.CRON_SECRET && env.THIRDNOD_URL),
+        envConfigured: !!env.CRON_SECRET,
       },
     }
   },
 )
 
-export const saveCronConnection = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      provider: 'cloudflare' | 'upstash' | 'general'
-      cloudflare?: { apiToken: string; accountId: string; workerName: string }
-      upstash?: { token: string }
-      general?: { cronSecret: string; appUrl: string }
-    }) => input,
-  )
+const saveConnectionSchema = z.discriminatedUnion('provider', [
+  z.object({
+    provider: z.literal('cloudflare'),
+    cloudflare: z.object({
+      apiToken: text(500),
+      accountId: z.string().trim().regex(/^[a-f0-9]{32}$/i, 'Must be 32 letters and numbers'),
+      workerName: z.string().trim().regex(/^[a-z0-9_-]{1,63}$/i, 'Use letters, numbers, hyphens and underscores'),
+    }),
+  }),
+  z.object({ provider: z.literal('upstash'), upstash: z.object({ token: text(2000) }) }),
+  z.object({ provider: z.literal('general'), general: z.object({ cronSecret: text(500) }) }),
+])
+
+export const saveCronConnection = createServerFn({ method: 'POST' })
+  .validator((input: z.input<typeof saveConnectionSchema>) => saveConnectionSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('super_admin', { recentCode: true })
 
-    if (data.provider === 'cloudflare' && data.cloudflare) {
+    if (data.provider === 'cloudflare') {
       const existing = await getDbSetting<CloudflareConfig>('cron_cloudflare')
-      const apiTokenEncrypted =
-        data.cloudflare.apiToken === PASSWORD_MASK && existing?.apiTokenEncrypted
-          ? existing.apiTokenEncrypted
-          : encrypt(data.cloudflare.apiToken)
-
-      await upsertDbSetting('cron_cloudflare', {
-        apiTokenEncrypted,
+      await writeConnection(userId, 'cloudflare', {
+        apiTokenEncrypted: keepOrEncrypt(data.cloudflare.apiToken, existing?.apiTokenEncrypted),
         accountId: data.cloudflare.accountId,
         workerName: data.cloudflare.workerName,
       } satisfies CloudflareConfig, 'Cloudflare Workers cron trigger credentials')
-    }
-
-    if (data.provider === 'upstash' && data.upstash) {
+    } else if (data.provider === 'upstash') {
       const existing = await getDbSetting<UpstashConfig>('cron_upstash')
-      const tokenEncrypted =
-        data.upstash.token === PASSWORD_MASK && existing?.tokenEncrypted
-          ? existing.tokenEncrypted
-          : encrypt(data.upstash.token)
-
-      await upsertDbSetting('cron_upstash', {
-        tokenEncrypted,
+      await writeConnection(userId, 'upstash', {
+        tokenEncrypted: keepOrEncrypt(data.upstash.token, existing?.tokenEncrypted),
       } satisfies UpstashConfig, 'Upstash QStash API credentials')
-    }
-
-    if (data.provider === 'general' && data.general) {
+    } else {
       const existing = await getDbSetting<GeneralCronConfig>('cron_general')
-      const cronSecretEncrypted =
-        data.general.cronSecret === PASSWORD_MASK && existing?.cronSecretEncrypted
-          ? existing.cronSecretEncrypted
-          : encrypt(data.general.cronSecret)
-
-      await upsertDbSetting('cron_general', {
-        cronSecretEncrypted,
-        appUrl: data.general.appUrl,
-      } satisfies GeneralCronConfig, 'General cron configuration (secret + app URL)')
+      await writeConnection(userId, 'general', {
+        cronSecretEncrypted: keepOrEncrypt(data.general.cronSecret, existing?.cronSecretEncrypted),
+      } satisfies GeneralCronConfig, 'Secret sent with cron requests to the main app')
     }
-
-    await logAdminAction(userId, 'save_cron_connection', 'platform_setting', null, {
-      provider: data.provider,
-    })
 
     return { ok: true }
   })
 
-export const deleteCronConnection = createServerFn({ method: 'GET' })
-  .validator((input: { provider: 'cloudflare' | 'upstash' | 'general' }) => input)
+export const deleteCronConnection = createServerFn({ method: 'POST' })
+  .validator((input: z.input<typeof connectionSchema>) => connectionSchema.parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('super_admin', { recentCode: true })
-    const key = `cron_${data.provider}`
-    await db.delete(platformSettings).where(eq(platformSettings.key, key))
-    await logAdminAction(userId, 'delete_cron_connection', 'platform_setting', null, {
-      provider: data.provider,
-    })
+    await writeConnection(userId, data.provider, null)
     return { ok: true }
   })
 
-export const testCronConnection = createServerFn({ method: 'GET' })
-  .validator((input: { provider: 'cloudflare' | 'upstash' | 'general' }) => input)
+export const testCronConnection = createServerFn({ method: 'POST' })
+  .validator((input: z.input<typeof connectionSchema>) => connectionSchema.parse(input))
   .handler(async ({ data }) => {
     await requireAdmin('super_admin')
 
@@ -849,18 +837,19 @@ export const testCronConnection = createServerFn({ method: 'GET' })
     }
 
     if (data.provider === 'general') {
-      const creds = await resolveGeneralCredentials()
-      if (!creds) return { ok: false, error: 'Not configured' }
+      const cronSecret = await resolveCronSecret()
+      if (!cronSecret) return { ok: false, error: 'Not configured' }
       try {
-        const res = await fetch(`${creds.appUrl}/api/health`, {
+        const res = await fetch(new URL('/api/health', env.THIRDNOD_URL), {
+          redirect: 'error',
           method: 'GET',
-          headers: { Authorization: `Bearer ${creds.cronSecret}` },
+          headers: { Authorization: `Bearer ${cronSecret}` },
           signal: AbortSignal.timeout(10_000),
         })
-        if (res.ok) return { ok: true, detail: `App reachable at ${creds.appUrl}` }
+        if (res.ok) return { ok: true, detail: `App reachable at ${env.THIRDNOD_URL}` }
         return { ok: true, detail: `App responded with HTTP ${res.status} (auth may differ for health endpoint)` }
       } catch (err) {
-        return { ok: false, error: `Cannot reach ${creds.appUrl}: ${err instanceof Error ? err.message : String(err)}` }
+        return { ok: false, error: `Cannot reach ${env.THIRDNOD_URL}: ${err instanceof Error ? err.message : String(err)}` }
       }
     }
 

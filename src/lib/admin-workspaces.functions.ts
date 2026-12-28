@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, type SQL } from 'drizzle-orm'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, logAdminAction } from './admin-log'
 import { requireAdmin } from './admin-session'
 import { db } from './db'
 import {
@@ -398,12 +398,13 @@ export const updateWorkspaceSubscription = createServerFn({ method: 'POST' })
       updates.maxSeats = data.maxSeats
     }
 
+    const [before] = await db.select().from(workspaces).where(eq(workspaces.id, data.workspaceId)).limit(1)
     await db
       .update(workspaces)
       .set(updates)
       .where(eq(workspaces.id, data.workspaceId))
 
-    await logAdminAction(userId, 'update_workspace_subscription', 'workspace', data.workspaceId)
+    await logAdminAction(userId, 'update_workspace_subscription', 'workspace', data.workspaceId, changes(before, updates))
 
     return { ok: true }
   })

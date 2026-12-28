@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod/v4'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, logAdminAction } from './admin-log'
 import { requireAdmin } from './admin-session'
 import { getPlatformSettingValue, upsertPlatformSetting } from './services/platform-settings'
 import { groupDeliveryPrices, type CountryPrices } from './delivery-prices'
@@ -154,7 +154,8 @@ export const saveNodCopyPrices = createServerFn({ method: 'POST' })
   })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
+    const before = await getPlatformSettingValue<object>(NOD_COPY_PRICES_KEY)
     await upsertPlatformSetting(NOD_COPY_PRICES_KEY, data, 'Price of a printed or handwritten copy of a nod (NGN, before delivery)')
-    await logAdminAction(userId, 'update_nod_copy_prices', 'platform_setting', undefined, data)
+    await logAdminAction(userId, 'update_nod_copy_prices', 'platform_setting', NOD_COPY_PRICES_KEY, changes(before, data))
     return { ok: true }
   })

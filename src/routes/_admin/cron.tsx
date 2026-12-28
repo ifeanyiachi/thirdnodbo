@@ -651,7 +651,7 @@ function ConnectionsPanel() {
 
   const [cfForm, setCfForm] = useState({ apiToken: '', accountId: '', workerName: '' })
   const [upstashForm, setUpstashForm] = useState({ token: '' })
-  const [generalForm, setGeneralForm] = useState({ cronSecret: '', appUrl: '' })
+  const [generalForm, setGeneralForm] = useState({ cronSecret: '' })
 
   const [showCfToken, setShowCfToken] = useState(false)
   const [showUpstashToken, setShowUpstashToken] = useState(false)
@@ -674,7 +674,6 @@ function ConnectionsPanel() {
       })
       setGeneralForm({
         cronSecret: data.general.hasCronSecret ? PASSWORD_MASK : '',
-        appUrl: data.general.appUrl,
       })
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to load connections')
@@ -690,12 +689,12 @@ function ConnectionsPanel() {
     setTestResult(null)
     try {
       await withCode(() => saveCronConnection({
-        data: {
-          provider,
-          cloudflare: provider === 'cloudflare' ? cfForm : undefined,
-          upstash: provider === 'upstash' ? upstashForm : undefined,
-          general: provider === 'general' ? generalForm : undefined,
-        },
+        data:
+          provider === 'cloudflare'
+            ? { provider, cloudflare: cfForm }
+            : provider === 'upstash'
+              ? { provider, upstash: upstashForm }
+              : { provider, general: generalForm },
       }))
       await fetchConnections()
     } catch (err) {
@@ -755,10 +754,10 @@ function ConnectionsPanel() {
           )}
         </div>
         <p className="mt-1 text-xs text-muted-foreground">
-          Cron secret for authenticating requests and the app URL that cron jobs hit.
+          The secret sent with each request to the main app.
         </p>
         {connections.general.envConfigured && connections.general.source !== 'db' && (
-          <p className="mt-2 text-[11px] text-green-600">Using environment variables (CRON_SECRET, THIRDNOD_URL)</p>
+          <p className="mt-2 text-[11px] text-green-600">Using the CRON_SECRET environment variable</p>
         )}
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -785,10 +784,10 @@ function ConnectionsPanel() {
             <span className="text-xs font-medium text-muted-foreground">App URL</span>
             <input
               type="url"
-              value={generalForm.appUrl}
-              onChange={(e) => setGeneralForm((f) => ({ ...f, appUrl: e.target.value }))}
-              placeholder="https://app.thirdnod.com"
-              className={cn(inputClass, 'font-mono')}
+              value={connections.general.appUrl}
+              readOnly
+              title="Set by the THIRDNOD_URL environment variable"
+              className={cn(inputClass, 'font-mono text-muted-foreground')}
             />
           </label>
         </div>

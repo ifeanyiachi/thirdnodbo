@@ -4,7 +4,7 @@ import { eq, desc, sql, count } from 'drizzle-orm'
 import { db } from './db'
 import { wishlists, wishlistItems, users } from './db/schema'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { logAdminAction } from './admin-log'
 
 export const getAdminWishlists = createServerFn({ method: 'GET' }).handler(
   async () => {

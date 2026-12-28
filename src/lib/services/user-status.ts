@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm'
-import { logAdminAction } from '../admin-audit.functions'
+import { changes, logAdminAction } from '../admin-log'
 import { db } from '../db'
 import { sessions, users } from '../db/schema'
 import { hasRoleAtLeast, outranks, type AdminRole } from '../roles'
@@ -45,5 +45,5 @@ export async function setUserStatus(
   if (status !== 'active') {
     await db.delete(sessions).where(eq(sessions.userId, targetId))
   }
-  await logAdminAction(caller.userId, 'update_user_status', 'user', targetId, { status })
+  await logAdminAction(caller.userId, 'update_user_status', 'user', targetId, changes(target, { status }))
 }
