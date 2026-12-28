@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUser, signInAs } from '@/test/auth'
 import { createTables, testDb } from '@/test/db'
+import { requestHeaders } from '@/test/request'
 import {
   deleteAdminInternalNote,
   getAdminAuditLogs,
@@ -93,6 +94,34 @@ describe('internal notes', () => {
     })
     const [log] = await testDb.select().from(adminActionLogs).where(eq(adminActionLogs.action, 'update_internal_note'))
     expect(log).toMatchObject(target)
+  })
+
+  it('can be changed by a support agent only if they wrote them, and the log keeps the old text', async () => {
+    await upsertAdminInternalNote({ data: { ...target, content: 'By admin' } })
+    const [{ id }] = await testDb.select().from(adminInternalNotes)
+    const denied = 'You can only change your own notes'
+
+    const agent = await createUser({ adminRole: 'support_agent' })
+    const admin = requestHeaders.current
+    try {
+      await signInAs(agent.email)
+      await expect(upsertAdminInternalNote({ data: { ...target, id, content: 'x' } })).rejects.toThrow(denied)
+      await expect(deleteAdminInternalNote({ data: { id } })).rejects.toThrow(denied)
+      await upsertAdminInternalNote({ data: { ...target, content: 'By agent' } })
+      const [own] = await testDb.select().from(adminInternalNotes).where(eq(adminInternalNotes.adminId, agent.id))
+      await upsertAdminInternalNote({ data: { ...target, id: own.id, content: 'Edited' } })
+      requestHeaders.current = admin
+      await deleteAdminInternalNote({ data: { id: own.id } })
+    } finally {
+      requestHeaders.current = admin
+    }
+
+    expect(await testDb.select().from(adminInternalNotes)).toMatchObject([{ id, content: 'By admin' }])
+    const changes = (await testDb.select().from(adminActionLogs)).filter((l) => !l.action.startsWith('create'))
+    expect(changes.map((l) => (l.details as { previousContent: string }).previousContent).sort()).toEqual([
+      'By agent',
+      'Edited',
+    ])
   })
 
   it('explain a bad target id and a missing note', async () => {

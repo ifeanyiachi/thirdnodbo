@@ -37,7 +37,7 @@ const ALLOWED_FOLDERS = ['products', 'categories', 'swatches', 'fonts', 'texture
 export const uploadImage = createServerFn({ method: 'POST' })
   .inputValidator((formData: FormData) => formData)
   .handler(async ({ data: formData }) => {
-    await requireAdmin()
+    await requireAdmin('admin')
 
     const rawFile = formData.get('file') as File | null
     const folder = formData.get('folder') as string | null

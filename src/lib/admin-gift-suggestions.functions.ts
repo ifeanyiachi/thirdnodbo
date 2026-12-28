@@ -41,7 +41,7 @@ async function loadRules(): Promise<SuggestionRule[]> {
 }
 
 export const getGiftSuggestionRules = createServerFn({ method: 'GET' }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
   return loadRules()
 })
 
@@ -50,7 +50,7 @@ export const getGiftSuggestionRules = createServerFn({ method: 'GET' }).handler(
  * show it (status, stock, custom amount).
  */
 export const getGiftSuggestionProducts = createServerFn({ method: 'GET' }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
   const rows = await db
     .select({
       id: products.id,
@@ -95,7 +95,7 @@ export const getGiftSuggestionProducts = createServerFn({ method: 'GET' }).handl
  * and occasion rules). No AI settings row yet means on, the column default.
  */
 export const getAiGiftSuggestionsEnabled = createServerFn({ method: 'GET' }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
   const [settings] = await db
     .select({ enabled: aiAgentSettings.giftSuggestionsEnabled })
     .from(aiAgentSettings)
@@ -198,7 +198,7 @@ export const deleteGiftSuggestionRule = createServerFn({ method: 'POST' })
 export const previewGiftSuggestions = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.object({ message: z.string().max(5000), date: isoDate }).parse(input))
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const [rules, rows] = await Promise.all([
       loadRules(),
       db

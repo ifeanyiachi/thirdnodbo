@@ -14,8 +14,10 @@ import { SuccessHeadingsSection } from '@/components/admin/content/success-headi
 import { DefaultDesignSection } from '@/components/admin/content/default-design-section'
 import { ThemePresetsSection } from '@/components/admin/content/theme-presets-section'
 import { GroupCoverSection } from '@/components/admin/content/group-cover-section'
+import { requirePageRole } from '@/lib/page-role'
 
 export const Route = createFileRoute('/_admin/content')({
+  beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
   loader: async () => {
     const [contentData, headings, defaultDesign, themePresets] = await Promise.all([
       getAdminContentData(),

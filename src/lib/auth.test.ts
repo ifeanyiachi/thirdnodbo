@@ -46,17 +46,17 @@ describe('an open session', () => {
   ] as const)('stops working on the next request once the admin is %s', async (_label, change) => {
     const user = await createUser({ adminRole: 'super_admin' })
     await signInAs(user.email)
-    await expect(requireAdmin()).resolves.toMatchObject({ userId: user.id })
+    await expect(requireAdmin('support_agent')).resolves.toMatchObject({ userId: user.id })
 
     await testDb.update(users).set(change).where(eq(users.id, user.id))
-    await expect(requireAdmin()).rejects.toThrow('Unauthorized')
+    await expect(requireAdmin('support_agent')).rejects.toThrow('Unauthorized')
   })
 
   it('stops working as soon as the session is deleted', async () => {
     const user = await createUser({ adminRole: 'admin' })
     await signInAs(user.email)
     await testDb.delete(sessions).where(eq(sessions.userId, user.id))
-    await expect(requireAdmin()).rejects.toThrow('Unauthorized')
+    await expect(requireAdmin('support_agent')).rejects.toThrow('Unauthorized')
   })
 
   it('ends on sign-out', async () => {

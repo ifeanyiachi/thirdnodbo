@@ -33,7 +33,7 @@ export const getAdminProducts = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data: filters }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const conditions = [isNull(products.deletedAt)]
 
@@ -120,7 +120,7 @@ export const getAdminProducts = createServerFn({ method: 'GET' })
 export const getAdminProduct = createServerFn({ method: 'GET' })
   .validator((input: unknown) => z.uuid().parse(input))
   .handler(async ({ data: productId }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [product] = await db
       .select({

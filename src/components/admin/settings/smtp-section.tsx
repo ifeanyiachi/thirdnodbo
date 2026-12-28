@@ -76,7 +76,6 @@ export function SmtpSection({
   const [saveResult, setSaveResult] = useState<{ ok: boolean; error?: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const [testEmail, setTestEmail] = useState('')
   const [isTesting, setIsTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
@@ -132,13 +131,10 @@ export function SmtpSection({
   }
 
   async function handleTest() {
-    if (!testEmail.trim()) return
     setIsTesting(true)
     setTestResult(null)
     try {
-      const result = await testSmtpConnection({
-        data: { recipientEmail: testEmail.trim() },
-      })
+      const result = await testSmtpConnection()
       setTestResult(result)
     } catch (err) {
       setTestResult({ ok: false, error: err instanceof Error ? err.message : 'Test failed' })
@@ -315,30 +311,17 @@ export function SmtpSection({
         <h3 className="mb-4 text-sm font-semibold text-foreground">
           Send Test Email
         </h3>
-        <div className="flex items-end gap-3">
-          <div className="flex-1 space-y-1.5">
-            <label htmlFor="test-email" className="text-sm font-medium text-foreground">Recipient</label>
-            <input
-              type="email"
-              id="test-email"
-              value={testEmail}
-              onChange={(e) => {
-                setTestEmail(e.target.value)
-                setTestResult(null)
-              }}
-              placeholder="you@example.com"
-              className={inputClass}
-            />
-          </div>
-          <Button
-            onClick={handleTest}
-            disabled={isTesting || !testEmail.trim()}
-            variant="outline"
-          >
-            {isTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-            {isTesting ? 'Sending...' : 'Send Test'}
-          </Button>
-        </div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          Sends a test email to your own address.
+        </p>
+        <Button
+          onClick={handleTest}
+          disabled={isTesting}
+          variant="outline"
+        >
+          {isTesting ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+          {isTesting ? 'Sending...' : 'Send Test'}
+        </Button>
         {testResult && (
           <div
             className={cn(

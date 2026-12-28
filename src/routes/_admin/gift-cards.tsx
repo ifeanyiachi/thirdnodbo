@@ -39,6 +39,7 @@ import {
   getAdminGiftCardTransactions,
 } from '@/lib/admin-gift-cards.functions'
 import { cn, formatRelativeDate, formatPrice } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/gift-cards')({
   loader: async () => {
@@ -201,14 +202,16 @@ function ProvidersTab({
         <p className="text-sm text-muted-foreground">
           Manage gift card providers and their API configurations.
         </p>
-        <button
-          type="button"
-          onClick={() => setShowAddForm(true)}
-          className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          <Plus className="size-3.5" />
-          Add Provider
-        </button>
+        <RequireRole>
+          <button
+            type="button"
+            onClick={() => setShowAddForm(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <Plus className="size-3.5" />
+            Add Provider
+          </button>
+        </RequireRole>
       </div>
 
       {showAddForm && (
@@ -490,45 +493,47 @@ function ProviderDetailPanel({
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="rounded-md border border-border px-3 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                Edit Provider
-              </button>
-              {!confirmDelete ? (
+            <RequireRole>
+              <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="rounded-md px-3 py-1 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50"
+                  onClick={() => setEditing(true)}
+                  className="rounded-md border border-border px-3 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
                 >
-                  Delete
+                  Edit Provider
                 </button>
-              ) : (
-                <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1">
-                  <AlertTriangle className="size-3.5 text-red-600" />
-                  <span className="text-[11px] text-red-700">
-                    Delete provider?
-                  </span>
+                {!confirmDelete ? (
                   <button
                     type="button"
-                    onClick={onDelete}
-                    className="rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-red-700"
+                    onClick={() => setConfirmDelete(true)}
+                    className="rounded-md px-3 py-1 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50"
                   >
-                    Confirm
+                    Delete
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="text-[10px] font-medium text-red-700 hover:underline"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </div>
+                ) : (
+                  <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1">
+                    <AlertTriangle className="size-3.5 text-red-600" />
+                    <span className="text-[11px] text-red-700">
+                      Delete provider?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onDelete}
+                      className="rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-red-700"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="text-[10px] font-medium text-red-700 hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+            </RequireRole>
           </div>
 
           <div>
@@ -536,14 +541,16 @@ function ProviderDetailPanel({
               <h3 className="text-sm font-semibold text-foreground">
                 Countries ({countries.length})
               </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddCountry(true)}
-                className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
-              >
-                <Plus className="size-3" />
-                Add
-              </button>
+              <RequireRole>
+                <button
+                  type="button"
+                  onClick={() => setShowAddCountry(true)}
+                  className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                >
+                  <Plus className="size-3" />
+                  Add
+                </button>
+              </RequireRole>
             </div>
 
             {showAddCountry && (
@@ -726,34 +733,36 @@ function CountryRow({
           </span>
         )}
       </div>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={handleToggle}
-          className={cn(
-            'rounded-md px-2 py-0.5 text-[10px] font-medium',
-            country.isActive
-              ? 'text-amber-700 hover:bg-amber-50'
-              : 'text-green-700 hover:bg-green-50',
-          )}
-        >
-          {country.isActive ? 'Deactivate' : 'Activate'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className="rounded-md px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted"
-        >
-          Edit
-        </button>
-        <button
-          type="button"
-          onClick={handleDelete}
-          className="rounded-md px-2 py-0.5 text-[10px] font-medium text-red-700 hover:bg-red-50"
-        >
-          Delete
-        </button>
-      </div>
+      <RequireRole>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleToggle}
+            className={cn(
+              'rounded-md px-2 py-0.5 text-[10px] font-medium',
+              country.isActive
+                ? 'text-amber-700 hover:bg-amber-50'
+                : 'text-green-700 hover:bg-green-50',
+            )}
+          >
+            {country.isActive ? 'Deactivate' : 'Activate'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="rounded-md px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted"
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="rounded-md px-2 py-0.5 text-[10px] font-medium text-red-700 hover:bg-red-50"
+          >
+            Delete
+          </button>
+        </div>
+      </RequireRole>
     </div>
   )
 }
@@ -889,14 +898,16 @@ function ProductsTab({
           <option value="hidden">Hidden</option>
         </select>
 
-        <button
-          type="button"
-          onClick={() => setShowAddForm(true)}
-          className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          <Plus className="size-3.5" />
-          Add Product
-        </button>
+        <RequireRole>
+          <button
+            type="button"
+            onClick={() => setShowAddForm(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <Plus className="size-3.5" />
+            Add Product
+          </button>
+        </RequireRole>
       </div>
 
       {(showAddForm || editingProduct) && (
@@ -966,46 +977,48 @@ function ProductsTab({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => handleToggleFeatured(product)}
-                  title={product.isFeatured ? 'Unfeature' : 'Feature'}
-                  className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted"
-                >
-                  {product.isFeatured ? (
-                    <Star className="size-3.5 fill-yellow-400 text-yellow-500" />
-                  ) : (
-                    <StarOff className="size-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleVisibility(product)}
-                  title={product.isVisible ? 'Hide' : 'Show'}
-                  className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted"
-                >
-                  {product.isVisible ? (
-                    <Eye className="size-3.5" />
-                  ) : (
-                    <EyeOff className="size-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingProduct(product)}
-                  className="rounded-md px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteProduct(product.id)}
-                  className="rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-50"
-                >
-                  <Trash2 className="size-3.5" />
-                </button>
-              </div>
+              <RequireRole>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleFeatured(product)}
+                    title={product.isFeatured ? 'Unfeature' : 'Feature'}
+                    className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted"
+                  >
+                    {product.isFeatured ? (
+                      <Star className="size-3.5 fill-yellow-400 text-yellow-500" />
+                    ) : (
+                      <StarOff className="size-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleVisibility(product)}
+                    title={product.isVisible ? 'Hide' : 'Show'}
+                    className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted"
+                  >
+                    {product.isVisible ? (
+                      <Eye className="size-3.5" />
+                    ) : (
+                      <EyeOff className="size-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProduct(product)}
+                    className="rounded-md px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProduct(product.id)}
+                    className="rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-50"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              </RequireRole>
             </div>
           ))
         )}

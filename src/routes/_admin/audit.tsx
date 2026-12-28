@@ -20,7 +20,9 @@ import {
   upsertAdminInternalNote,
   deleteAdminInternalNote,
 } from '@/lib/admin-audit.functions'
-import { toast } from 'sonner'
+import { toast } from '@/components/ui/sonner'
+import { Route as AdminRoute } from '@/routes/_admin'
+import { useHasRole } from '@/components/admin/require-role'
 import { cn, formatRelativeDate } from '@/lib/utils'
 
 export const Route = createFileRoute('/_admin/audit')({
@@ -505,6 +507,8 @@ function DetailRow({ label, value }: { label: string; value: unknown }) {
 /* ── Notes Tab ── */
 
 function NotesTab() {
+  const { user } = AdminRoute.useRouteContext()
+  const canChangeAnyNote = useHasRole('admin')
   const [items, setItems] = useState<NoteRow[]>([])
   const [total, setTotal] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -742,22 +746,24 @@ function NotesTab() {
                   </div>
                   <p className="mt-1 whitespace-pre-wrap text-sm">{note.content}</p>
                 </div>
-                <div className="flex shrink-0 gap-1">
-                  <button
-                    onClick={() => openEditForm(note)}
-                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    title="Edit"
-                  >
-                    <FileText className="size-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(note.id)}
-                    className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
-                    title="Delete"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
+                {(canChangeAnyNote || note.adminId === user.id) && (
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      onClick={() => openEditForm(note)}
+                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      title="Edit"
+                    >
+                      <FileText className="size-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(note.id)}
+                      className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                      title="Delete"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}

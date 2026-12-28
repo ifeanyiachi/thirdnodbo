@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { type ProductStatus, STATUS_LABELS, STATUS_COLORS } from './vendor-detail-constants'
+import { RequireRole } from '@/components/admin/require-role'
 
 type Product = {
   id: string
@@ -241,19 +242,21 @@ export const ProductRow = memo(function ProductRow({
             </div>
           ) : (
             <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-              <button
-                type="button"
-                onClick={() =>
-                  setTransferState({
-                    productId: product.id,
-                    targetVendorId: '',
-                  })
-                }
-                title="Transfer to another vendor"
-                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <ArrowRightLeft className="size-3.5" />
-              </button>
+              <RequireRole>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTransferState({
+                      productId: product.id,
+                      targetVendorId: '',
+                    })
+                  }
+                  title="Transfer to another vendor"
+                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <ArrowRightLeft className="size-3.5" />
+                </button>
+              </RequireRole>
               <Link
                 to="/shop/products/$productId"
                 params={{ productId: product.id }}
@@ -262,13 +265,15 @@ export const ProductRow = memo(function ProductRow({
               >
                 <Pencil className="size-3.5" />
               </Link>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteId(product.id)}
-                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
+              <RequireRole>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(product.id)}
+                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </RequireRole>
             </div>
           )}
         </>

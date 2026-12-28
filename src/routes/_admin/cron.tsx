@@ -43,8 +43,11 @@ import {
   testCronConnection,
 } from '@/lib/admin-cron.functions'
 import { cn } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
+import { requirePageRole } from '@/lib/page-role'
 
 export const Route = createFileRoute('/_admin/cron')({
+  beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
   loader: () => getCronJobs(),
   component: CronPage,
 })
@@ -406,21 +409,23 @@ function CronPage() {
             Jobs
           </span>
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('connections')}
-          className={cn(
-            'px-4 py-2 text-sm font-medium transition-colors',
-            activeTab === 'connections'
-              ? 'border-b-2 border-foreground text-foreground'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          <span className="flex items-center gap-1.5">
-            <Link2 className="size-3.5" />
-            Connections
-          </span>
-        </button>
+        <RequireRole role="super_admin">
+          <button
+            type="button"
+            onClick={() => setActiveTab('connections')}
+            className={cn(
+              'px-4 py-2 text-sm font-medium transition-colors',
+              activeTab === 'connections'
+                ? 'border-b-2 border-foreground text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span className="flex items-center gap-1.5">
+              <Link2 className="size-3.5" />
+              Connections
+            </span>
+          </button>
+        </RequireRole>
       </div>
 
       {activeTab === 'connections' && <ConnectionsPanel />}

@@ -31,6 +31,7 @@ import { VendorEditForm } from '@/components/admin/shop/vendor-edit-form'
 import { AddProductForm } from '@/components/admin/shop/add-product-form'
 import { BulkActionBar } from '@/components/admin/shop/bulk-action-bar'
 import { ProductRow } from '@/components/admin/shop/product-row'
+import { RequireRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/shop/vendors/$vendorId')({
   loader: async ({ params }) => {
@@ -265,15 +266,17 @@ function VendorDetailPage() {
               Vendor Details
             </h2>
             {!isEditingVendor && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setIsEditingVendor(true)}
-                className="gap-1.5"
-              >
-                <Pencil className="size-3" />
-                Edit
-              </Button>
+              <RequireRole>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsEditingVendor(true)}
+                  className="gap-1.5"
+                >
+                  <Pencil className="size-3" />
+                  Edit
+                </Button>
+              </RequireRole>
             )}
           </div>
 
@@ -322,40 +325,42 @@ function VendorDetailPage() {
               Products ({vendor.products.length})
             </h2>
             {!isAddingProduct && (
-              <div className="flex items-center gap-2">
-                {vendor.products.length > 0 && !bulkMode && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setBulkMode(true)}
-                    className="gap-1.5"
-                  >
-                    <CheckSquare className="size-3.5" />
-                    Bulk actions
-                  </Button>
-                )}
-                {bulkMode && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={exitBulkMode}
-                    className="gap-1.5"
-                  >
-                    <X className="size-3.5" />
-                    Cancel
-                  </Button>
-                )}
-                {!bulkMode && (
-                  <Button
-                    size="sm"
-                    onClick={() => setIsAddingProduct(true)}
-                    className="gap-1.5"
-                  >
-                    <Plus className="size-3.5" />
-                    Add product
-                  </Button>
-                )}
-              </div>
+              <RequireRole>
+                <div className="flex items-center gap-2">
+                  {vendor.products.length > 0 && !bulkMode && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setBulkMode(true)}
+                      className="gap-1.5"
+                    >
+                      <CheckSquare className="size-3.5" />
+                      Bulk actions
+                    </Button>
+                  )}
+                  {bulkMode && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={exitBulkMode}
+                      className="gap-1.5"
+                    >
+                      <X className="size-3.5" />
+                      Cancel
+                    </Button>
+                  )}
+                  {!bulkMode && (
+                    <Button
+                      size="sm"
+                      onClick={() => setIsAddingProduct(true)}
+                      className="gap-1.5"
+                    >
+                      <Plus className="size-3.5" />
+                      Add product
+                    </Button>
+                  )}
+                </div>
+              </RequireRole>
             )}
           </div>
 

@@ -7,6 +7,7 @@ import { NodCopyPricesSection } from '@/components/admin/shop/nod-copy-prices-se
 import { StatePricesDialog, type EditTarget } from '@/components/admin/shop/state-prices-dialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/shop/shipping')({
   loader: async () => {
@@ -73,28 +74,32 @@ function ShippingPage() {
               {countryName(code)}
             </button>
           ))}
-          <select
-            aria-label="Add country"
-            value=""
-            onChange={(e) => {
-              setAdded([...added, e.target.value])
-              setSelected(e.target.value)
-            }}
-            className="h-9 rounded-full border border-border bg-background px-3 text-sm font-medium text-foreground"
-          >
-            <option value="">Add country…</option>
-            {COUNTRIES.filter((c) => !codes.includes(c.code)).map((c) => (
-              <option key={c.code} value={c.code}>{c.name}</option>
-            ))}
-          </select>
+          <RequireRole>
+            <select
+              aria-label="Add country"
+              value=""
+              onChange={(e) => {
+                setAdded([...added, e.target.value])
+                setSelected(e.target.value)
+              }}
+              className="h-9 rounded-full border border-border bg-background px-3 text-sm font-medium text-foreground"
+            >
+              <option value="">Add country…</option>
+              {COUNTRIES.filter((c) => !codes.includes(c.code)).map((c) => (
+                <option key={c.code} value={c.code}>{c.name}</option>
+              ))}
+            </select>
+          </RequireRole>
         </div>
 
         <div className="mt-6 mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-foreground">States in {countryName(selected)}</h3>
-          <Button size="lg" onClick={() => setEditing({ kind: 'add' })}>
-            <Plus />
-            Add state
-          </Button>
+          <RequireRole>
+            <Button size="lg" onClick={() => setEditing({ kind: 'add' })}>
+              <Plus />
+              Add state
+            </Button>
+          </RequireRole>
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-border">
@@ -167,9 +172,11 @@ function PriceRow({
       <PriceCell rates={places.map((p) => p.standard)} />
       <PriceCell rates={places.map((p) => p.express)} />
       <td className="px-4 py-3 text-right">
-        <Button variant="ghost" onClick={onEdit} aria-label={`${places.length > 0 ? 'Edit' : 'Set a price for'} ${name}`}>
-          {places.length > 0 ? <><Pencil />Edit</> : 'Set a price'}
-        </Button>
+        <RequireRole>
+          <Button variant="ghost" onClick={onEdit} aria-label={`${places.length > 0 ? 'Edit' : 'Set a price for'} ${name}`}>
+            {places.length > 0 ? <><Pencil />Edit</> : 'Set a price'}
+          </Button>
+        </RequireRole>
       </td>
     </tr>
   )

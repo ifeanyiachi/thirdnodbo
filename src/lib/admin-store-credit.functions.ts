@@ -46,7 +46,7 @@ async function getCreditsCategory() {
 
 export const getStoreCreditProducts = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const rows = await db
       .select({
         id: products.id,
@@ -243,7 +243,7 @@ export const deleteStoreCreditProduct = createServerFn({ method: 'POST' })
 
 export const getStoreCreditSettings = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const rows = await db
       .select({ key: platformSettings.key, value: platformSettings.value })
       .from(platformSettings)
@@ -531,7 +531,7 @@ export const adminAdjustCredit = createServerFn({ method: 'POST' })
 export const getAdminUserWallet = createServerFn({ method: 'GET' })
   .validator((input: unknown) => z.uuid().parse(input))
   .handler(async ({ data: userId }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const [wallet] = await db
       .select()
       .from(storeCreditWallets)
@@ -551,7 +551,7 @@ export const getAdminUserTransactions = createServerFn({ method: 'GET' })
         .parse(input),
   )
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const page = data.page ?? 1
     const pageSize = 20
     const offset = (page - 1) * pageSize
@@ -587,7 +587,7 @@ export const getAdminUserTransactions = createServerFn({ method: 'GET' })
 
 export const getStoreCreditOverview = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [walletStats] = await db
       .select({
@@ -611,7 +611,7 @@ export const getStoreCreditOverview = createServerFn({ method: 'GET' }).handler(
 
 export const getStoreCreditExpiryReport = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const now = new Date()
     const thirtyDays = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)

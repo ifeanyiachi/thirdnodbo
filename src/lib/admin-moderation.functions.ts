@@ -3,14 +3,15 @@ import { eq, and, desc, count, sql } from 'drizzle-orm'
 import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
-import { users, nods, nodRecipients, flagReports } from './db/schema'
+import { setUserStatus } from './services/user-status'
+import { nods, nodRecipients, flagReports } from './db/schema'
 
 export const getFlaggedNods = createServerFn({ method: 'GET' })
   .validator(
     (input: { status?: string; offset?: number }) => input,
   )
   .handler(async ({ data: filters }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const statusFilter = filters.status ?? 'pending'
     const conditions =
@@ -75,7 +76,7 @@ export const reviewFlagReport = createServerFn({ method: 'POST' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    const { userId: adminId } = await requireAdmin()
+    const caller = await requireAdmin('support_agent')
 
     const [flag] = await db
       .select({ id: flagReports.id, nodId: flagReports.nodId, status: flagReports.status })
@@ -86,6 +87,16 @@ export const reviewFlagReport = createServerFn({ method: 'POST' })
     if (!flag) throw new Error('Flag report not found')
     if (flag.status !== 'pending') throw new Error('Already reviewed')
 
+    // Before anything is saved, so a refused suspension leaves the report open.
+    if (data.action === 'suspend_sender') {
+      const [nod] = await db
+        .select({ senderId: nods.senderId })
+        .from(nods)
+        .where(eq(nods.id, flag.nodId))
+        .limit(1)
+      if (nod?.senderId) await setUserStatus(caller, nod.senderId, 'suspended')
+    }
+
     const newStatus =
       data.action === 'dismiss' ? 'dismissed' : 'action_taken'
 
@@ -95,7 +106,7 @@ export const reviewFlagReport = createServerFn({ method: 'POST' })
         status: newStatus as 'pending' | 'dismissed' | 'action_taken',
         actionTaken: data.action,
         actionNote: data.actionNote ?? null,
-        reviewedByUserId: adminId,
+        reviewedByUserId: caller.userId,
         reviewedAt: new Date(),
         updatedAt: new Date(),
       })
@@ -106,30 +117,14 @@ export const reviewFlagReport = createServerFn({ method: 'POST' })
         .update(nods)
         .set({ hiddenFromWall: true, updatedAt: new Date() })
         .where(eq(nods.id, flag.nodId))
-    } else if (data.action === 'delete') {
-      await db
-        .update(nods)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
-        .where(eq(nods.id, flag.nodId))
-    } else if (data.action === 'suspend_sender') {
-      const [nod] = await db
-        .select({ senderId: nods.senderId })
-        .from(nods)
-        .where(eq(nods.id, flag.nodId))
-        .limit(1)
-      if (nod?.senderId) {
-        await db
-          .update(users)
-          .set({ status: 'suspended', updatedAt: new Date() })
-          .where(eq(users.id, nod.senderId))
-      }
+    } else if (data.action === 'delete' || data.action === 'suspend_sender') {
       await db
         .update(nods)
         .set({ deletedAt: new Date(), updatedAt: new Date() })
         .where(eq(nods.id, flag.nodId))
     }
 
-    await logAdminAction(adminId, 'review_flag_report', 'flag_report', data.flagId, { action: data.action })
+    await logAdminAction(caller.userId, 'review_flag_report', 'flag_report', data.flagId, { action: data.action })
 
     return { ok: true }
   })

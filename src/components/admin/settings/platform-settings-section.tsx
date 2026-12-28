@@ -93,7 +93,7 @@ export function PlatformSettingsSection({ items, canEdit }: { items: SettingRow[
                   )}
                 </div>
 
-                {canEdit && editingId !== item.id && (
+                {canEdit && item.editable && editingId !== item.id && (
                   <Button
                     size="icon-xs"
                     variant="ghost"

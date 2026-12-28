@@ -6,19 +6,20 @@ import { platformSettings, emailTemplates, featureFlags } from './db/schema'
 import { encrypt } from './crypto'
 import { sendEmail, interpolateTemplate } from './email'
 import { requireAdmin } from './auth.functions'
+import { isEditablePlatformSetting, PLATFORM_SETTING_SCHEMAS } from './platform-setting-schemas'
 import { logAdminAction } from './admin-audit.functions'
 
 const PASSWORD_MASK = '••••••••'
 
-// These hold encrypted secrets and have their own functions. The generic platform
-// settings functions must neither return nor change them.
+// These hold encrypted secrets and have their own functions. getPlatformSettings must
+// never return them.
 function isSecretSettingKey(key: string): boolean {
   return key === 'smtp_config' || key.startsWith('cron_')
 }
 
 export const getAdminSettingsData = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [smtpRow] = await db
       .select({ value: platformSettings.value })
@@ -180,17 +181,13 @@ export const deleteSmtpConfig = createServerFn({ method: 'POST' }).handler(
   },
 )
 
-const testSmtpConnectionSchema = z.object({
-  recipientEmail: z.string().email().max(255),
-})
-
+// Test emails go only to the admin who asks, so they can't be used to email anyone else.
 export const testSmtpConnection = createServerFn({ method: 'POST' })
-  .validator((data: unknown) => testSmtpConnectionSchema.parse(data))
-  .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('super_admin')
+  .handler(async () => {
+    const { userId, email } = await requireAdmin('super_admin')
 
     const result = await sendEmail({
-      to: data.recipientEmail,
+      to: email,
       subject: 'Thirdnod — SMTP Test Email',
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
@@ -231,7 +228,7 @@ const upsertEmailTemplateSchema = z.object({
 export const upsertEmailTemplate = createServerFn({ method: 'POST' })
   .validator((data: unknown) => upsertEmailTemplateSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
 
     if (data.id) {
       await db
@@ -271,7 +268,7 @@ const deleteEmailTemplateSchema = z.object({
 export const deleteEmailTemplate = createServerFn({ method: 'POST' })
   .validator((data: unknown) => deleteEmailTemplateSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     await db.delete(emailTemplates).where(eq(emailTemplates.id, data.id))
     await logAdminAction(userId, 'delete_email_template', 'email_template', data.id)
     return { ok: true }
@@ -279,13 +276,12 @@ export const deleteEmailTemplate = createServerFn({ method: 'POST' })
 
 const sendTestTemplateEmailSchema = z.object({
   templateId: z.string().uuid(),
-  recipientEmail: z.string().email().max(255),
 })
 
 export const sendTestTemplateEmail = createServerFn({ method: 'POST' })
   .validator((data: unknown) => sendTestTemplateEmailSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId, email } = await requireAdmin('admin')
 
     const [template] = await db
       .select()
@@ -309,12 +305,12 @@ export const sendTestTemplateEmail = createServerFn({ method: 'POST' })
 
     await logAdminAction(userId, 'test_email_template', 'email_template', data.templateId)
 
-    return sendEmail({ to: data.recipientEmail, subject: `[TEST] ${subject}`, html, text })
+    return sendEmail({ to: email, subject: `[TEST] ${subject}`, html, text })
   })
 
 export const getPlatformSettings = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const rows = await db
       .select()
       .from(platformSettings)
@@ -324,6 +320,7 @@ export const getPlatformSettings = createServerFn({ method: 'GET' }).handler(
       key: r.key,
       valueJson: JSON.stringify(r.value),
       description: r.description,
+      editable: isEditablePlatformSetting(r.key),
       updatedAt: r.updatedAt?.toISOString() ?? null,
     }))
   },
@@ -344,10 +341,12 @@ export const updatePlatformSetting = createServerFn({ method: 'POST' })
       .where(eq(platformSettings.id, data.id))
       .limit(1)
     if (!row) throw new Error('Setting not found')
-    if (isSecretSettingKey(row.key)) throw new Error('This setting cannot be changed here')
+    if (!isEditablePlatformSetting(row.key)) throw new Error('This setting cannot be changed here')
+    const parsed = PLATFORM_SETTING_SCHEMAS[row.key].safeParse(data.value)
+    if (!parsed.success) throw new Error(`Invalid value: ${z.prettifyError(parsed.error)}`)
     await db
       .update(platformSettings)
-      .set({ value: data.value, updatedAt: new Date() })
+      .set({ value: parsed.data, updatedAt: new Date() })
       .where(eq(platformSettings.id, data.id))
     await logAdminAction(userId, 'update_platform_setting', 'platform_setting', data.id, { key: row.key })
     return { ok: true }
@@ -355,7 +354,7 @@ export const updatePlatformSetting = createServerFn({ method: 'POST' })
 
 export const getFeatureFlags = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const rows = await db
       .select()
       .from(featureFlags)
@@ -378,7 +377,7 @@ const updateFeatureFlagSchema = z.object({
 export const updateFeatureFlag = createServerFn({ method: 'POST' })
   .validator((data: unknown) => updateFeatureFlagSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     const [row] = await db
       .select({ key: featureFlags.key })
       .from(featureFlags)

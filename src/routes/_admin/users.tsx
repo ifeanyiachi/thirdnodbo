@@ -24,6 +24,7 @@ import {
 import { adminGrantCredit, getAdminUserWallet } from '@/lib/admin-store-credit.functions'
 import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
+import { hasRoleAtLeast, outranks, type AdminRole } from '@/lib/roles'
 
 export const Route = createFileRoute('/_admin/users')({
   loader: () => getAdminUsers({ data: {} }),
@@ -198,6 +199,7 @@ function AdminUsersPage() {
                   detail={userDetail}
                   onStatusChange={handleStatusChange}
                   onRoleChange={handleRoleChange}
+                  caller={adminUser}
                   canGrantCredit={adminUser.adminRole === 'admin' || adminUser.adminRole === 'super_admin'}
                 />
               )}
@@ -302,14 +304,21 @@ function UserDetailPanel({
   detail,
   onStatusChange,
   onRoleChange,
+  caller,
   canGrantCredit,
 }: {
   detail: UserDetail
+  caller: { id: string; adminRole: AdminRole }
   onStatusChange: (userId: string, status: 'active' | 'suspended' | 'banned') => void
   onRoleChange: (userId: string, role: 'super_admin' | 'admin' | 'support_agent' | null) => void
   canGrantCredit: boolean
 }) {
   const { user, recentNods, flagCount } = detail
+  const isSelf = caller.id === user.id
+  const canBan = hasRoleAtLeast(caller.adminRole, 'admin')
+  const canChangeStatus =
+    !isSelf && outranks(caller.adminRole, user.adminRole) && (canBan || user.status !== 'banned')
+  const canChangeRole = !isSelf && caller.adminRole === 'super_admin'
 
   return (
     <div className="mb-2 ml-5 rounded-b-xl border border-t-0 border-border bg-card px-6 py-5">
@@ -342,20 +351,22 @@ function UserDetailPanel({
                 Status:
                 <select
                   value={user.status ?? 'active'}
+                  disabled={!canChangeStatus}
                   onChange={(e) => onStatusChange(user.id, e.target.value as 'active' | 'suspended' | 'banned')}
-                  className="ml-2 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                  className="ml-2 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground disabled:opacity-50"
                 >
                   <option value="active">Active</option>
                   <option value="suspended">Suspended</option>
-                  <option value="banned">Banned</option>
+                  <option value="banned" disabled={!canBan}>Banned</option>
                 </select>
               </label>
               <label className="text-xs text-muted-foreground">
                 Role:
                 <select
                   value={user.adminRole ?? 'none'}
+                  disabled={!canChangeRole}
                   onChange={(e) => onRoleChange(user.id, e.target.value === 'none' ? null : (e.target.value as 'super_admin' | 'admin' | 'support_agent'))}
-                  className="ml-2 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+                  className="ml-2 rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground disabled:opacity-50"
                 >
                   <option value="none">Regular user</option>
                   <option value="super_admin">Super Admin</option>

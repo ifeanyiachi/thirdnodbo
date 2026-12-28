@@ -17,6 +17,7 @@ import {
 import { ImageUploader } from '@/components/admin/image-uploader'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
@@ -258,10 +259,12 @@ function CategoriesPage() {
             {categories.length === 1 ? 'category' : 'categories'}
           </p>
           {!isAdding && (
-            <Button size="sm" onClick={() => openAdd()} className="gap-1.5">
-              <Plus className="size-3.5" />
-              Add category
-            </Button>
+            <RequireRole>
+              <Button size="sm" onClick={() => openAdd()} className="gap-1.5">
+                <Plus className="size-3.5" />
+                Add category
+              </Button>
+            </RequireRole>
           )}
         </div>
 
@@ -380,32 +383,34 @@ function CategoryRow({
             </button>
           </div>
         ) : (
-          <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-            {depth === 0 && (
+          <RequireRole>
+            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+              {depth === 0 && (
+                <button
+                  type="button"
+                  onClick={() => onAddChild(category.id)}
+                  title="Add sub-category"
+                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => onAddChild(category.id)}
-                title="Add sub-category"
+                onClick={() => onEdit(category)}
                 className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <Plus className="size-3.5" />
+                <Pencil className="size-3.5" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onEdit(category)}
-              className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Pencil className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete(category.id)}
-              className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            >
-              <Trash2 className="size-3.5" />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => onDelete(category.id)}
+                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </div>
+          </RequireRole>
         )}
       </div>
       {children.map((child) => (

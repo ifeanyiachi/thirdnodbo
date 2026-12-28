@@ -17,7 +17,7 @@ import { escapeLike, isEnumValue } from './utils'
 
 export const getAdminProviders = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const rows = await db
       .select({
@@ -48,7 +48,7 @@ export const getAdminProviders = createServerFn({ method: 'GET' }).handler(
 export const getAdminProviderDetail = createServerFn({ method: 'GET' })
   .validator((input: { providerId: string }) => input)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [provider] = await db
       .select({
@@ -214,7 +214,7 @@ export const getAdminGiftCardProducts = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25
@@ -422,7 +422,7 @@ export const getAdminGiftCardTransactions = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25
