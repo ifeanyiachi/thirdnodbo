@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { z } from 'zod/v4'
 import { count, eq, and, isNull, gte, lte, sql, desc } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
@@ -34,15 +35,13 @@ function getDateRange(period: Period): { start: Date; buckets: number } {
   }
 }
 
-function dateTrunc(period: Period): ReturnType<typeof sql> {
-  switch (period) {
-    case 'daily':
-      return sql`date_trunc('day', created_at)`
-    case 'weekly':
-      return sql`date_trunc('week', created_at)`
-    case 'monthly':
-      return sql`date_trunc('month', created_at)`
-  }
+const PERIOD_UNIT = { daily: 'day', weekly: 'week', monthly: 'month' } as const
+
+/** Start of the day, week or month. Uses the column's own decoder: the driver returns dates as text. */
+function dateTrunc(period: Period, column: AnyPgColumn) {
+  return sql`date_trunc('${sql.raw(PERIOD_UNIT[period])}', ${column})`.mapWith((value: string) =>
+    column.mapFromDriverValue(value) as Date,
+  )
 }
 
 const periodSchema = z.object({
@@ -57,7 +56,7 @@ export const getUserGrowthData = createServerFn({
     await requireAdmin('support_agent')
     const { period } = data
     const { start } = getDateRange(period)
-    const bucket = dateTrunc(period)
+    const bucket = dateTrunc(period, users.createdAt)
 
     const rows = await db
       .select({
@@ -70,7 +69,7 @@ export const getUserGrowthData = createServerFn({
       .orderBy(bucket)
 
     return rows.map((r) => ({
-      date: (r.date as Date).toISOString(),
+      date: r.date.toISOString(),
       count: r.count,
     }))
   })
@@ -83,7 +82,7 @@ export const getNodActivityData = createServerFn({
     await requireAdmin('support_agent')
     const { period } = data
     const { start } = getDateRange(period)
-    const bucket = dateTrunc(period)
+    const bucket = dateTrunc(period, nods.createdAt)
 
     const [created, published] = await Promise.all([
       db
@@ -97,7 +96,7 @@ export const getNodActivityData = createServerFn({
         .orderBy(bucket),
       db
         .select({
-          date: sql`date_trunc(${period === 'daily' ? 'day' : period === 'weekly' ? 'week' : 'month'}, ${nods.publishedAt})`.as('bucket'),
+          date: dateTrunc(period, nods.publishedAt).as('bucket'),
           count: count(),
         })
         .from(nods)
@@ -115,11 +114,11 @@ export const getNodActivityData = createServerFn({
     const dateMap = new Map<string, { created: number; published: number }>()
 
     for (const r of created) {
-      const key = (r.date as Date).toISOString()
+      const key = r.date.toISOString()
       dateMap.set(key, { created: r.count, published: 0 })
     }
     for (const r of published) {
-      const key = (r.date as Date).toISOString()
+      const key = r.date.toISOString()
       const existing = dateMap.get(key) ?? { created: 0, published: 0 }
       existing.published = r.count
       dateMap.set(key, existing)
@@ -138,12 +137,7 @@ export const getRevenueData = createServerFn({
     await requireAdmin('support_agent')
     const { period } = data
     const { start } = getDateRange(period)
-    const truncExpr =
-      period === 'daily'
-        ? sql`date_trunc('day', ${payments.paidAt})`
-        : period === 'weekly'
-          ? sql`date_trunc('week', ${payments.paidAt})`
-          : sql`date_trunc('month', ${payments.paidAt})`
+    const truncExpr = dateTrunc(period, payments.paidAt)
 
     const rows = await db
       .select({
@@ -161,7 +155,7 @@ export const getRevenueData = createServerFn({
       .orderBy(truncExpr)
 
     return rows.map((r) => ({
-      date: (r.date as Date).toISOString(),
+      date: r.date.toISOString(),
       revenue: Number(r.revenue),
       orders: r.orderCount,
     }))

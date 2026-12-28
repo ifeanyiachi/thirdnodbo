@@ -5,8 +5,9 @@ import { vi } from 'vitest'
 vi.mock('@tanstack/react-start', () => ({
   createServerFn: ({ method }: { method: string }) => {
     let validate: ((data: unknown) => unknown) | null = null
-    const setValidator = (fn: (data: unknown) => unknown) => {
-      validate = fn
+    // A function, or a Zod schema.
+    const setValidator = (check: ((data: unknown) => unknown) | { parse: (data: unknown) => unknown }) => {
+      validate = typeof check === 'function' ? check : (data) => check.parse(data)
       return builder
     }
     const builder = {
