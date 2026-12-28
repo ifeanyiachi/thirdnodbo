@@ -11,6 +11,9 @@ type Handler = (ctx: { request: Request }) => Promise<Response>
 const handlers = (Route.options as unknown as { server: { handlers: Record<'GET' | 'POST', Handler> } })
   .server.handlers
 
+// Hashing is slow on purpose, so do it once per test file.
+const passwordHash = hashPassword(PASSWORD)
+
 export async function createUser(values: Partial<typeof users.$inferInsert> = {}) {
   const [user] = await testDb
     .insert(users)
@@ -20,7 +23,7 @@ export async function createUser(values: Partial<typeof users.$inferInsert> = {}
     userId: user.id,
     accountId: user.id,
     providerId: 'credential',
-    password: await hashPassword(PASSWORD),
+    password: await passwordHash,
   })
   return user
 }

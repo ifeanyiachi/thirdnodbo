@@ -6,8 +6,11 @@ import { ConnectionSection } from '@/components/admin/ai-agent/connection-sectio
 import { BehaviorSection } from '@/components/admin/ai-agent/behavior-section'
 import { VisibilitySection } from '@/components/admin/ai-agent/visibility-section'
 import { RateLimitsSection } from '@/components/admin/ai-agent/rate-limits-section'
+import { useHasRole } from '@/components/admin/require-role'
+import { requirePageRole } from '@/lib/page-role'
 
 export const Route = createFileRoute('/_admin/ai-agent')({
+  beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
   loader: async () => {
     const [settings, usageStats] = await Promise.all([
       getAdminAiSettings(),
@@ -20,6 +23,7 @@ export const Route = createFileRoute('/_admin/ai-agent')({
 
 function AiAgentPage() {
   const { settings, usageStats } = Route.useLoaderData()
+  const isSuperAdmin = useHasRole('super_admin')
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
@@ -40,12 +44,14 @@ function AiAgentPage() {
       </div>
 
       <div className="flex-1 px-8 py-6">
-        <Tabs defaultValue="connection">
+        <Tabs defaultValue={isSuperAdmin ? 'connection' : 'behavior'}>
           <TabsList className="mb-6">
-            <TabsTrigger value="connection">
-              <Key className="mr-1.5 size-3.5" />
-              Connection
-            </TabsTrigger>
+            {isSuperAdmin && (
+              <TabsTrigger value="connection">
+                <Key className="mr-1.5 size-3.5" />
+                Connection
+              </TabsTrigger>
+            )}
             <TabsTrigger value="behavior">
               <MessageSquare className="mr-1.5 size-3.5" />
               Behavior
@@ -60,9 +66,11 @@ function AiAgentPage() {
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="connection">
-            <ConnectionSection settings={settings} />
-          </TabsContent>
+          {isSuperAdmin && (
+            <TabsContent value="connection">
+              <ConnectionSection settings={settings} />
+            </TabsContent>
+          )}
 
           <TabsContent value="behavior">
             <BehaviorSection settings={settings} />

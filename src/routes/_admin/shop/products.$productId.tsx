@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import { cn } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
@@ -374,19 +375,21 @@ function DetailsTab({
           />
           <span className="text-sm text-foreground">Featured</span>
         </label>
-        <Button
-          onClick={handleSave}
-          disabled={isPending || !form.name || !form.basePrice}
-        >
-          {isPending ? (
-            <>
-              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              Saving...
-            </>
-          ) : (
-            'Save Changes'
-          )}
-        </Button>
+        <RequireRole>
+          <Button
+            onClick={handleSave}
+            disabled={isPending || !form.name || !form.basePrice}
+          >
+            {isPending ? (
+              <>
+                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              'Save Changes'
+            )}
+          </Button>
+        </RequireRole>
       </div>
     </div>
   )
@@ -567,10 +570,12 @@ function VariantsTab({
           {variants.length} {variants.length === 1 ? 'variant' : 'variants'}
         </p>
         {!isAdding && (
-          <Button size="sm" onClick={openAdd} className="gap-1.5">
-            <Plus className="size-3.5" />
-            Add variant
-          </Button>
+          <RequireRole>
+            <Button size="sm" onClick={openAdd} className="gap-1.5">
+              <Plus className="size-3.5" />
+              Add variant
+            </Button>
+          </RequireRole>
         )}
       </div>
 
@@ -629,22 +634,24 @@ function VariantsTab({
                   </button>
                 </div>
               ) : (
-                <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(v)}
-                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <Pencil className="size-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(v.id)}
-                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
+                <RequireRole>
+                  <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(v)}
+                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(v.id)}
+                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                </RequireRole>
               )}
             </div>
           ))}
@@ -763,14 +770,16 @@ function ImagesTab({
           {images.length} {images.length === 1 ? 'image' : 'images'}
         </p>
         {!isAdding && (
-          <Button
-            size="sm"
-            onClick={() => setIsAdding(true)}
-            className="gap-1.5"
-          >
-            <Plus className="size-3.5" />
-            Add image
-          </Button>
+          <RequireRole>
+            <Button
+              size="sm"
+              onClick={() => setIsAdding(true)}
+              className="gap-1.5"
+            >
+              <Plus className="size-3.5" />
+              Add image
+            </Button>
+          </RequireRole>
         )}
       </div>
 
@@ -806,46 +815,48 @@ function ImagesTab({
                 <p className="truncate text-xs text-muted-foreground">
                   {img.altText || 'No alt text'}
                 </p>
-                <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                  {!img.isPrimary && (
-                    <button
-                      type="button"
-                      onClick={() => handleSetPrimary(img)}
-                      disabled={isPending}
-                      title="Set as primary"
-                      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <Star className="size-3" />
-                    </button>
-                  )}
-                  {confirmDeleteId === img.id ? (
-                    <div className="flex items-center gap-1">
+                <RequireRole>
+                  <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    {!img.isPrimary && (
                       <button
                         type="button"
-                        onClick={() => handleDelete(img.id)}
+                        onClick={() => handleSetPrimary(img)}
                         disabled={isPending}
-                        className="text-[10px] font-semibold text-destructive hover:underline"
+                        title="Set as primary"
+                        className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
-                        Yes
+                        <Star className="size-3" />
                       </button>
+                    )}
+                    {confirmDeleteId === img.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(img.id)}
+                          disabled={isPending}
+                          className="text-[10px] font-semibold text-destructive hover:underline"
+                        >
+                          Yes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="text-[10px] text-muted-foreground hover:underline"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="text-[10px] text-muted-foreground hover:underline"
+                        onClick={() => setConfirmDeleteId(img.id)}
+                        className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
-                        No
+                        <Trash2 className="size-3" />
                       </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(img.id)}
-                      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
-                  )}
-                </div>
+                    )}
+                  </div>
+                </RequireRole>
               </div>
             </div>
           ))}

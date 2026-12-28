@@ -16,6 +16,7 @@ import {
   reviewFlagReport,
 } from '@/lib/admin-moderation.functions'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/moderation')({
   loader: () => getFlaggedNods({ data: {} }),
@@ -154,7 +155,13 @@ function FlagDetailPanel({ flag, onReview }: { flag: FlagRowData; onReview: (fla
 
   const handleAction = async (action: 'dismiss' | 'hide' | 'delete' | 'warn_sender' | 'suspend_sender') => {
     setActing(true)
-    try { await onReview(flag.id, action, actionNote.trim() || undefined) } finally { setActing(false) }
+    try {
+      await onReview(flag.id, action, actionNote.trim() || undefined)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the review')
+    } finally {
+      setActing(false)
+    }
   }
 
   const isPending = flag.status === 'pending'

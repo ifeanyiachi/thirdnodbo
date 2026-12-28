@@ -14,6 +14,7 @@ import {
 import { COUNTRY_OPTIONS } from '@/lib/country'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
@@ -276,13 +277,15 @@ function ProductRow({
           >
             <Pencil className="size-3.5" />
           </Link>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 className="size-3.5" />
-          </button>
+          <RequireRole>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          </RequireRole>
         </div>
       )}
     </div>

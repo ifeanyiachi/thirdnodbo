@@ -4,6 +4,7 @@ import { and, eq, gt, isNull } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db'
 import { sessions, users } from './db/schema'
+import { hasRoleAtLeast, type AdminRole } from './roles'
 
 export const getAdminSession = createServerFn({ method: 'GET' }).handler(
   async () => {
@@ -33,24 +34,13 @@ export const getAdminSession = createServerFn({ method: 'GET' }).handler(
   },
 )
 
-type AdminRole = 'super_admin' | 'admin' | 'support_agent'
-
-const ROLE_HIERARCHY: Record<AdminRole, number> = {
-  super_admin: 3,
-  admin: 2,
-  support_agent: 1,
-}
-
-export function hasRoleAtLeast(callerRole: AdminRole, requiredRole: AdminRole): boolean {
-  return ROLE_HIERARCHY[callerRole] >= ROLE_HIERARCHY[requiredRole]
-}
-
-export async function requireAdmin(minimumRole: AdminRole = 'support_agent') {
+/** The role is required on purpose: every server function must say who may call it. */
+export async function requireAdmin(minimumRole: AdminRole) {
   const session = await getAdminSession()
   if (!session) throw new Error('Unauthorized')
-  const role = session.user.adminRole as AdminRole
+  const { id: userId, email, adminRole: role } = session.user
   if (!hasRoleAtLeast(role, minimumRole)) {
     throw new Error('Insufficient permissions')
   }
-  return { userId: session.user.id, role }
+  return { userId, email, role }
 }

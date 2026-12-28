@@ -243,7 +243,7 @@ const SYSTEM_CRON_JOBS = [
 
 export const getCronJobs = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const rows = await db
       .select()
       .from(cronJobs)
@@ -761,7 +761,7 @@ export const saveCronConnection = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('admin')
+    const { userId } = await requireAdmin('super_admin')
 
     if (data.provider === 'cloudflare' && data.cloudflare) {
       const existing = await getDbSetting<CloudflareConfig>('cron_cloudflare')
@@ -812,7 +812,7 @@ export const saveCronConnection = createServerFn({ method: 'GET' })
 export const deleteCronConnection = createServerFn({ method: 'GET' })
   .validator((input: { provider: 'cloudflare' | 'upstash' | 'general' }) => input)
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('admin')
+    const { userId } = await requireAdmin('super_admin')
     const key = `cron_${data.provider}`
     await db.delete(platformSettings).where(eq(platformSettings.key, key))
     await logAdminAction(userId, 'delete_cron_connection', 'platform_setting', null, {
@@ -824,7 +824,7 @@ export const deleteCronConnection = createServerFn({ method: 'GET' })
 export const testCronConnection = createServerFn({ method: 'GET' })
   .validator((input: { provider: 'cloudflare' | 'upstash' | 'general' }) => input)
   .handler(async ({ data }) => {
-    await requireAdmin('admin')
+    await requireAdmin('super_admin')
 
     if (data.provider === 'cloudflare') {
       const creds = await resolveCloudflareCredentials()

@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/store-credit')({
   loader: async () => {
@@ -103,7 +104,9 @@ function StoreCreditPage() {
           <TabsList>
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="expiry">Expiry Report</TabsTrigger>
-            <TabsTrigger value="settings">Settings</TabsTrigger>
+            <RequireRole>
+              <TabsTrigger value="settings">Settings</TabsTrigger>
+            </RequireRole>
           </TabsList>
 
           <TabsContent value="products" className="mt-4">
@@ -114,9 +117,11 @@ function StoreCreditPage() {
             <ExpiryReportTab report={expiryReport} />
           </TabsContent>
 
-          <TabsContent value="settings" className="mt-4">
-            <SettingsTab settings={settings} />
-          </TabsContent>
+          <RequireRole>
+            <TabsContent value="settings" className="mt-4">
+              <SettingsTab settings={settings} />
+            </TabsContent>
+          </RequireRole>
         </Tabs>
       </div>
     </div>
@@ -172,18 +177,20 @@ function ProductsTab({ products }: { products: Product[] }) {
           {products.length}{' '}
           {products.length === 1 ? 'product' : 'products'}
         </p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setEditProduct(null)
-            setShowForm(true)
-          }}
-          className="gap-1.5"
-        >
-          <Plus className="size-3.5" />
-          Add Product
-        </Button>
+        <RequireRole>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setEditProduct(null)
+              setShowForm(true)
+            }}
+            className="gap-1.5"
+          >
+            <Plus className="size-3.5" />
+            Add Product
+          </Button>
+        </RequireRole>
       </div>
 
       {showForm && (
@@ -264,25 +271,27 @@ function ProductsTab({ products }: { products: Product[] }) {
                   </button>
                 </div>
               ) : (
-                <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditProduct(product)
-                      setShowForm(true)
-                    }}
-                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <Pencil className="size-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(product.id)}
-                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
+                <RequireRole>
+                  <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditProduct(product)
+                        setShowForm(true)
+                      }}
+                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(product.id)}
+                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                </RequireRole>
               )}
             </div>
           ))}

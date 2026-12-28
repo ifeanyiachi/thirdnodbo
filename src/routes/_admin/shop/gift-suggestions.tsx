@@ -24,6 +24,7 @@ import {
 import { OCCASION_OPTIONS, occasionLabel } from '@/lib/occasions'
 import { Button } from '@/components/ui/button'
 import { cn, formatPrice } from '@/lib/utils'
+import { RequireRole, useHasRole } from '@/components/admin/require-role'
 
 const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
@@ -86,6 +87,7 @@ function productPrice(p: Product) {
 }
 
 function GiftSuggestionsPage() {
+  const canEdit = useHasRole('admin')
   const { rules, products, aiEnabled } = Route.useLoaderData()
   const router = useRouter()
   const productMap = new Map(products.map((p) => [p.id, p]))
@@ -240,7 +242,7 @@ function GiftSuggestionsPage() {
               role="switch"
               aria-checked={aiEnabled}
               aria-labelledby="ai-gift-suggestions-label"
-              disabled={isPending}
+              disabled={isPending || !canEdit}
               onClick={handleAiToggle}
               className={cn(
                 'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors',
@@ -484,10 +486,12 @@ function GiftSuggestionsPage() {
               {rules.length} {rules.length === 1 ? 'rule' : 'rules'}
             </p>
             {!editing && (
-              <Button size="sm" onClick={openAdd} className="gap-1.5">
-                <Plus className="size-3.5" />
-                Add rule
-              </Button>
+              <RequireRole>
+                <Button size="sm" onClick={openAdd} className="gap-1.5">
+                  <Plus className="size-3.5" />
+                  Add rule
+                </Button>
+              </RequireRole>
             )}
           </div>
 
@@ -539,7 +543,7 @@ function GiftSuggestionsPage() {
                             role="switch"
                             aria-checked={rule.isActive}
                             aria-label={`${rule.name} active`}
-                            disabled={isPending}
+                            disabled={isPending || !canEdit}
                             onClick={() => handleToggle(rule)}
                             className={cn(
                               'relative h-5 w-9 rounded-full transition-colors',
@@ -575,24 +579,26 @@ function GiftSuggestionsPage() {
                               </button>
                             </div>
                           ) : (
-                            <div className="flex justify-end gap-1">
-                              <button
-                                type="button"
-                                aria-label={`Edit ${rule.name}`}
-                                onClick={() => openEdit(rule)}
-                                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                              >
-                                <Pencil className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Delete ${rule.name}`}
-                                onClick={() => setConfirmDeleteId(rule.id)}
-                                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </button>
-                            </div>
+                            <RequireRole>
+                              <div className="flex justify-end gap-1">
+                                <button
+                                  type="button"
+                                  aria-label={`Edit ${rule.name}`}
+                                  onClick={() => openEdit(rule)}
+                                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                                >
+                                  <Pencil className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${rule.name}`}
+                                  onClick={() => setConfirmDeleteId(rule.id)}
+                                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </div>
+                            </RequireRole>
                           )}
                         </td>
                       </tr>

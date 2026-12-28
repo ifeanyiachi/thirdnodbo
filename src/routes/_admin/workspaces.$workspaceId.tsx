@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CountBadge } from '@/components/admin/count-badge'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/utils'
+import { useHasRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/workspaces/$workspaceId')({
   loader: ({ params }) =>
@@ -37,6 +38,7 @@ function WorkspaceDetailPage() {
   const data = Route.useLoaderData() as DetailData
   const [ws, setWs] = useState(data.workspace)
   const [saving, setSaving] = useState(false)
+  const canEdit = useHasRole('admin')
 
   const handleSubscriptionChange = async (
     field: 'subscriptionPlan' | 'subscriptionStatus' | 'maxSeats',
@@ -107,7 +109,7 @@ function WorkspaceDetailPage() {
           </TabsList>
 
           <TabsContent value="overview">
-            <OverviewTab ws={ws} memberCount={activeMembers.length} saving={saving} onSubscriptionChange={handleSubscriptionChange} />
+            <OverviewTab ws={ws} memberCount={activeMembers.length} locked={saving || !canEdit} onSubscriptionChange={handleSubscriptionChange} />
           </TabsContent>
 
           <TabsContent value="members">
@@ -168,12 +170,12 @@ function SectionCard({ title, children }: { title: string; children: React.React
 function OverviewTab({
   ws,
   memberCount,
-  saving,
+  locked,
   onSubscriptionChange,
 }: {
   ws: DetailData['workspace']
   memberCount: number
-  saving: boolean
+  locked: boolean
   onSubscriptionChange: (field: 'subscriptionPlan' | 'subscriptionStatus' | 'maxSeats', value: string) => void
 }) {
   return (
@@ -185,7 +187,7 @@ function OverviewTab({
             <select
               value={ws.subscriptionPlan ?? 'free'}
               onChange={(e) => onSubscriptionChange('subscriptionPlan', e.target.value)}
-              disabled={saving}
+              disabled={locked}
               className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground disabled:opacity-50"
             >
               <option value="free">Free</option>
@@ -198,7 +200,7 @@ function OverviewTab({
             <select
               value={ws.subscriptionStatus ?? 'active'}
               onChange={(e) => onSubscriptionChange('subscriptionStatus', e.target.value)}
-              disabled={saving}
+              disabled={locked}
               className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground disabled:opacity-50"
             >
               <option value="active">Active</option>
@@ -214,7 +216,7 @@ function OverviewTab({
               min="0"
               value={ws.maxSeats ?? ''}
               onChange={(e) => onSubscriptionChange('maxSeats', e.target.value)}
-              disabled={saving}
+              disabled={locked}
               placeholder="Unlimited"
               className="w-24 rounded-md border border-border bg-background px-2 py-1 text-right text-xs text-foreground placeholder:text-muted-foreground disabled:opacity-50"
             />

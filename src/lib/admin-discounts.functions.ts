@@ -27,7 +27,7 @@ export const getAdminDiscounts = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data: filters }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const conditions: SQL[] = []
 
@@ -99,7 +99,7 @@ export const getAdminDiscounts = createServerFn({ method: 'GET' })
 export const getAdminDiscountDetail = createServerFn({ method: 'GET' })
   .validator((input: { discountId: string }) => input)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [discount] = await db
       .select()

@@ -1,9 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, isNull, isNotNull, type SQL } from 'drizzle-orm'
-import { requireAdmin, hasRoleAtLeast } from './auth.functions'
+import { requireAdmin } from './auth.functions'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
-import { users, sessions, nods, nodRecipients, flagReports } from './db/schema'
+import { users, nods, nodRecipients, flagReports } from './db/schema'
+import { setUserStatus, type UserStatus } from './services/user-status'
 import { escapeLike } from './utils'
 
 const PAGE_SIZE = 30
@@ -18,7 +19,7 @@ export const getAdminUsers = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data: filters }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const conditions: SQL[] = []
 
@@ -97,7 +98,7 @@ export const getAdminUsers = createServerFn({ method: 'GET' })
 export const getAdminUser = createServerFn({ method: 'GET' })
   .validator((input: string) => input)
   .handler(async ({ data: userId }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [user] = await db
       .select({
@@ -148,37 +149,12 @@ export const getAdminUser = createServerFn({ method: 'GET' })
 
 export const updateUserStatus = createServerFn({ method: 'POST' })
   .validator(
-    (input: { userId: string; status: 'active' | 'suspended' | 'banned' }) => input,
+    (input: { userId: string; status: UserStatus }) => input,
   )
   .handler(async ({ data }) => {
-    const caller = await requireAdmin()
+    const caller = await requireAdmin('support_agent')
 
-    const [target] = await db
-      .select({ adminRole: users.adminRole })
-      .from(users)
-      .where(eq(users.id, data.userId))
-      .limit(1)
-
-    if (
-      target?.adminRole &&
-      !hasRoleAtLeast(
-        caller.role as 'super_admin' | 'admin' | 'support_agent',
-        target.adminRole as 'super_admin' | 'admin' | 'support_agent',
-      )
-    ) {
-      throw new Error('Cannot modify a user with equal or higher admin role')
-    }
-
-    await db
-      .update(users)
-      .set({ status: data.status, updatedAt: new Date() })
-      .where(eq(users.id, data.userId))
-
-    if (data.status === 'banned' || data.status === 'suspended') {
-      await db.delete(sessions).where(eq(sessions.userId, data.userId))
-    }
-
-    await logAdminAction(caller.userId, 'update_user_status', 'user', data.userId, { status: data.status })
+    await setUserStatus(caller, data.userId, data.status)
 
     return { ok: true }
   })

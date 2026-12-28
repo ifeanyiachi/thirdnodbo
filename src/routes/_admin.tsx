@@ -29,6 +29,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { getAdminSession } from '@/lib/auth.functions'
 import { signOut } from '@/lib/auth-client'
 import { ErrorScreen } from '@/components/error-screen'
+import { hasRoleAtLeast, type AdminRole } from '@/lib/roles'
 
 export const Route = createFileRoute('/_admin')({
   beforeLoad: async () => {
@@ -42,7 +43,7 @@ export const Route = createFileRoute('/_admin')({
   component: AdminLayout,
 })
 
-type NavLink = { label: string; icon: LucideIcon; to: string }
+type NavLink = { label: string; icon: LucideIcon; to: string; role?: AdminRole }
 type NavDisabled = { label: string; icon: LucideIcon; disabled: true }
 type NavItem = NavLink | NavDisabled
 
@@ -66,7 +67,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { label: 'Store Credit', to: '/store-credit', icon: Wallet },
       { label: 'Wishlists', to: '/wishlists', icon: Heart },
       { label: 'Discounts', to: '/discounts', icon: TicketPercent },
-      { label: 'Content', to: '/content', icon: Palette },
+      { label: 'Content', to: '/content', icon: Palette, role: 'admin' },
     ],
   },
   {
@@ -88,10 +89,10 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'System',
     items: [
-      { label: 'Cron Jobs', to: '/cron', icon: Timer },
-      { label: 'AI Agent', to: '/ai-agent', icon: Bot },
+      { label: 'Cron Jobs', to: '/cron', icon: Timer, role: 'admin' },
+      { label: 'AI Agent', to: '/ai-agent', icon: Bot, role: 'admin' },
       { label: 'Audit Log', to: '/audit', icon: ScrollText },
-      { label: 'Settings', to: '/settings', icon: Settings },
+      { label: 'Settings', to: '/settings', icon: Settings, role: 'admin' },
     ],
   },
 ]
@@ -117,7 +118,7 @@ function AdminLayout() {
               <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
                 {group.section}
               </p>
-              {group.items.map((item) =>
+              {group.items.filter((item) => !('role' in item) || !item.role || hasRoleAtLeast(user.adminRole, item.role)).map((item) =>
                 'disabled' in item ? (
                   <span
                     key={item.label}

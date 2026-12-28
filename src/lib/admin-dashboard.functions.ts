@@ -14,7 +14,7 @@ import {
 export const getAdminDashboardStats = createServerFn({
   method: 'GET',
 }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
 
   const now = new Date()
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -63,7 +63,7 @@ export const getAdminDashboardStats = createServerFn({
 export const getAdminActivityFeed = createServerFn({
   method: 'GET',
 }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
 
   const [recentUsers, recentNods] = await Promise.all([
     db

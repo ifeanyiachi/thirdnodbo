@@ -25,7 +25,7 @@ export const getAdminDeliveries = createServerFn({ method: 'GET' })
     (input: { page?: number; status?: string; search?: string }) => input,
   )
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25
@@ -90,7 +90,7 @@ export const getAdminDeliveries = createServerFn({ method: 'GET' })
 export const getAdminDeliveryDetail = createServerFn({ method: 'GET' })
   .validator((input: { deliveryId: string }) => input)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [delivery] = await db
       .select({
@@ -242,7 +242,7 @@ export const updateDeliveryDetails = createServerFn({ method: 'POST' })
 
 export const getDeliveryPartners = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const partners = await db
       .select({

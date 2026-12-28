@@ -7,8 +7,11 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    globalSetup: ['src/test/global-setup.ts'],
     setupFiles: ['src/test/setup.ts'],
-    hookTimeout: 30_000,
+    // Each file runs its own in-memory Postgres. More than a few at once is slower, not faster.
+    maxWorkers: 3,
+    hookTimeout: 60_000,
     testTimeout: 15_000,
     // Dummy values. Tests never reach a real database or service.
     env: {

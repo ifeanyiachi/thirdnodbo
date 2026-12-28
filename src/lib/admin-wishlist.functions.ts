@@ -8,7 +8,7 @@ import { logAdminAction } from './admin-audit.functions'
 
 export const getAdminWishlists = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const rows = await db
       .select({
@@ -38,7 +38,7 @@ export const getAdminWishlists = createServerFn({ method: 'GET' }).handler(
 export const getAdminWishlistDetails = createServerFn({ method: 'GET' })
   .validator((data: unknown) => z.object({ wishlistId: z.string().uuid() }).parse(data))
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [wishlist] = await db
       .select({
@@ -80,7 +80,7 @@ export const getAdminWishlistDetails = createServerFn({ method: 'GET' })
 export const removeWishlistItem = createServerFn({ method: 'POST' })
   .validator((data: unknown) => z.object({ itemId: z.string().uuid() }).parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('support_agent')
 
     const [item] = await db
       .select({
@@ -110,7 +110,7 @@ export const removeWishlistItem = createServerFn({ method: 'POST' })
 export const deactivateWishlist = createServerFn({ method: 'POST' })
   .validator((data: unknown) => z.object({ wishlistId: z.string().uuid() }).parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('support_agent')
 
     await db
       .update(wishlists)
@@ -129,7 +129,7 @@ export const deactivateWishlist = createServerFn({ method: 'POST' })
 
 export const getWishlistStats = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [stats] = await db
       .select({

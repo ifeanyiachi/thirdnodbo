@@ -11,7 +11,7 @@ export const getAdminNods = createServerFn({ method: 'GET' })
     (input: { page?: number; status?: string; search?: string }) => input,
   )
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25

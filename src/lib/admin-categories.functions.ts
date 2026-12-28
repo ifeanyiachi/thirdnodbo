@@ -8,7 +8,7 @@ import { productCategories, productCategoryAssignments } from './db/schema'
 
 export const getAdminCategories = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     return db
       .select()

@@ -5,15 +5,17 @@ import {
   getPlatformSettings,
   getFeatureFlags,
 } from '@/lib/admin-settings.functions'
-import { Route as AdminRoute } from '@/routes/_admin'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CountBadge } from '@/components/admin/count-badge'
 import { PlatformSettingsSection } from '@/components/admin/settings/platform-settings-section'
 import { FeatureFlagsSection } from '@/components/admin/settings/feature-flags-section'
 import { SmtpSection } from '@/components/admin/settings/smtp-section'
 import { TemplatesSection } from '@/components/admin/settings/templates-section'
+import { useHasRole } from '@/components/admin/require-role'
+import { requirePageRole } from '@/lib/page-role'
 
 export const Route = createFileRoute('/_admin/settings')({
+  beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
   loader: async () => {
     const [emailData, settings, flags] = await Promise.all([
       getAdminSettingsData(),
@@ -28,8 +30,7 @@ export const Route = createFileRoute('/_admin/settings')({
 function SettingsPage() {
   const { smtpConfig, hasEnvFallback, sesRegion, templates, settings, flags } =
     Route.useLoaderData()
-  const { user } = AdminRoute.useRouteContext()
-  const isSuperAdmin = user.adminRole === 'super_admin'
+  const isSuperAdmin = useHasRole('super_admin')
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">

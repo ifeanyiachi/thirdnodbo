@@ -16,7 +16,7 @@ export const getAdminContentData = createServerFn({
   method: 'GET',
   strict: false,
 }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
   const [assets, swatchList, fontList] = await Promise.all([
     db
       .select()
@@ -57,7 +57,7 @@ const upsertAssetSchema = z.object({
 export const upsertAdminAsset = createServerFn({ method: 'POST' })
   .validator((input: unknown) => upsertAssetSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     const { id, ...fields } = data
 
     if (fields.type === 'solid_color') {
@@ -85,7 +85,7 @@ export const upsertAdminAsset = createServerFn({ method: 'POST' })
 export const deleteAdminAsset = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.string().uuid().parse(input))
   .handler(async ({ data: id }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     await db.delete(designAssets).where(eq(designAssets.id, id))
     await logAdminAction(userId, 'delete_asset', 'design_asset', id)
     return { ok: true }
@@ -131,7 +131,7 @@ const upsertCoverDesignSchema = z.object({
 export const upsertAdminCoverDesign = createServerFn({ method: 'POST' })
   .validator((input: unknown) => upsertCoverDesignSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     if (!data.pattern && !data.fileUrl) {
       throw new Error('Choose a pattern or upload a cover image')
     }
@@ -176,7 +176,7 @@ export const upsertAdminCoverDesign = createServerFn({ method: 'POST' })
 export const deleteAdminCoverDesign = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.string().uuid().parse(input))
   .handler(async ({ data: id }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     await db.delete(designAssets).where(and(
       eq(designAssets.id, id),
       sql`coalesce(${designAssets.metadata} @> '{"groupCover": true}'::jsonb, false)`,
@@ -201,7 +201,7 @@ const upsertFontSchema = z.object({
 export const upsertAdminFont = createServerFn({ method: 'POST' })
   .validator((input: unknown) => upsertFontSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     const { id, ...fields } = data
     if (id) {
       await db.update(fonts).set({ ...fields, updatedAt: new Date() }).where(eq(fonts.id, id))
@@ -216,7 +216,7 @@ export const upsertAdminFont = createServerFn({ method: 'POST' })
 export const deleteAdminFont = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.string().uuid().parse(input))
   .handler(async ({ data: id }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     await db.delete(fonts).where(eq(fonts.id, id))
     await logAdminAction(userId, 'delete_font', 'font', id)
     return { ok: true }
@@ -238,7 +238,7 @@ const upsertNodSwatchSchema = z.object({
 export const upsertAdminNodSwatch = createServerFn({ method: 'POST' })
   .validator((input: unknown) => upsertNodSwatchSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     const { id, ...rest } = data
     if (!rest.previewUrl && !rest.colorHex) throw new Error('Add an image or choose a colour')
     const fields = {
@@ -262,7 +262,7 @@ export const upsertAdminNodSwatch = createServerFn({ method: 'POST' })
 export const deleteAdminNodSwatch = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.string().uuid().parse(input))
   .handler(async ({ data: id }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     await db.delete(nodSwatches).where(eq(nodSwatches.id, id))
     await logAdminAction(userId, 'delete_nod_swatch', 'nod_swatch', id)
     return { ok: true }
@@ -272,6 +272,7 @@ export const deleteAdminNodSwatch = createServerFn({ method: 'POST' })
 
 export const getSuccessHeadings = createServerFn({ method: 'GET' }).handler(
   async () => {
+    await requireAdmin('support_agent')
     const [row] = await db
       .select({ value: platformSettings.value })
       .from(platformSettings)
@@ -290,7 +291,7 @@ export const saveSuccessHeadings = createServerFn({ method: 'POST' })
     return { headings: filtered }
   })
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     await upsertPlatformSetting(
       'success_headings',
       data.headings,
@@ -334,14 +335,14 @@ async function writeThemePresets(presets: ThemePreset[]) {
 }
 
 export const getThemePresets = createServerFn({ method: 'GET' }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
   return readThemePresets()
 })
 
 export const upsertThemePreset = createServerFn({ method: 'POST' })
   .validator((input: unknown) => upsertThemePresetSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     await assertUsableTheme(data)
     const presets = await readThemePresets()
     const preset: ThemePreset = { ...data, id: data.id ?? crypto.randomUUID() }
@@ -356,7 +357,7 @@ export const upsertThemePreset = createServerFn({ method: 'POST' })
 export const deleteThemePreset = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.string().uuid().parse(input))
   .handler(async ({ data: id }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     const presets = await readThemePresets()
     await writeThemePresets(presets.filter((p) => p.id !== id))
     await logAdminAction(userId, 'delete_theme_preset', 'platform_setting', undefined, { presetId: id })
@@ -377,7 +378,7 @@ export type DefaultDesignConfig = z.infer<typeof defaultDesignConfigSchema>
 
 export const getDefaultDesignConfig = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const value = await getPlatformSettingValue<DefaultDesignConfig>('default_design')
     return value?.swatchId || !value?.paperId
       ? (value ?? {})
@@ -388,7 +389,7 @@ export const getDefaultDesignConfig = createServerFn({ method: 'GET' }).handler(
 export const saveDefaultDesignConfig = createServerFn({ method: 'POST' })
   .validator((input: unknown) => defaultDesignConfigSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('admin')
     const paperId = data.paperId ?? data.swatchId
 
     await assertUsableTheme({ ...data, swatchId: paperId })

@@ -44,7 +44,7 @@ export const getAdminOrders = createServerFn({ method: 'GET' })
     (input: { page?: number; status?: string; search?: string }) => input,
   )
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const page = data.page ?? 1
     const limit = 25
@@ -109,7 +109,7 @@ export const getAdminOrders = createServerFn({ method: 'GET' })
 export const getAdminOrderDetail = createServerFn({ method: 'GET' })
   .validator((input: { orderId: string }) => input)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [order] = await db
       .select({
@@ -343,7 +343,7 @@ export const updateOrderNotes = createServerFn({ method: 'POST' })
     (input: { orderId: string; notes: string }) => input,
   )
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const { userId } = await requireAdmin('support_agent')
 
     await db
       .update(orders)

@@ -23,6 +23,7 @@ import {
   toggleAdminDiscountActive,
 } from '@/lib/admin-discounts.functions'
 import { cn } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/discounts')({
   loader: () => getAdminDiscounts({ data: {} }),
@@ -251,14 +252,16 @@ function DiscountsPage() {
             {total}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
-        >
-          <Plus className="size-4" />
-          Add Discount
-        </button>
+        <RequireRole>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
+          >
+            <Plus className="size-4" />
+            Add Discount
+          </button>
+        </RequireRole>
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -681,31 +684,33 @@ function DiscountDetailPanel({
         />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          Edit
-        </button>
-        <button
-          type="button"
-          onClick={() => onToggleActive(!d.isActive)}
-          className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          {d.isActive ? <ToggleRight className="size-3" /> : <ToggleLeft className="size-3" />}
-          {d.isActive ? 'Deactivate' : 'Activate'}
-        </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
-        >
-          <Trash2 className="size-3" />
-          Delete
-        </button>
-      </div>
+      <RequireRole>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleActive(!d.isActive)}
+            className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            {d.isActive ? <ToggleRight className="size-3" /> : <ToggleLeft className="size-3" />}
+            {d.isActive ? 'Deactivate' : 'Activate'}
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+          >
+            <Trash2 className="size-3" />
+            Delete
+          </button>
+        </div>
+      </RequireRole>
 
       {detail.usage.length > 0 && (
         <div>

@@ -54,7 +54,7 @@ export const getUserGrowthData = createServerFn({
 })
   .validator(periodSchema)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const { period } = data
     const { start } = getDateRange(period)
     const bucket = dateTrunc(period)
@@ -80,7 +80,7 @@ export const getNodActivityData = createServerFn({
 })
   .validator(periodSchema)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const { period } = data
     const { start } = getDateRange(period)
     const bucket = dateTrunc(period)
@@ -135,7 +135,7 @@ export const getRevenueData = createServerFn({
 })
   .validator(periodSchema)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
     const { period } = data
     const { start } = getDateRange(period)
     const truncExpr =
@@ -170,7 +170,7 @@ export const getRevenueData = createServerFn({
 export const getTopSearchQueries = createServerFn({
   method: 'GET',
 }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
 
   const rows = await db
     .select({
@@ -196,7 +196,7 @@ export const getTopSearchQueries = createServerFn({
 export const getGeographicDistribution = createServerFn({
   method: 'GET',
 }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
 
   const rows = await db
     .select({
@@ -220,7 +220,7 @@ export const getGeographicDistribution = createServerFn({
 export const getAnalyticsSummary = createServerFn({
   method: 'GET',
 }).handler(async () => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
 
   const now = new Date()
   const thirtyDaysAgo = new Date(

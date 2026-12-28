@@ -6,14 +6,15 @@ import {
   deleteSmtpConfig,
   getAdminSettingsData,
   getPlatformSettings,
+  sendTestTemplateEmail,
   saveSmtpConfig,
   testSmtpConnection,
   updatePlatformSetting,
 } from './admin-settings.functions'
 import { decrypt, encrypt } from './crypto'
-import { platformSettings } from './db/schema'
+import { emailTemplates, platformSettings } from './db/schema'
 
-const sendEmail = vi.hoisted(() => vi.fn(async () => ({ ok: true })))
+const sendEmail = vi.hoisted(() => vi.fn(async (_: { to: string }) => ({ ok: true })))
 vi.mock('./email', async (original) => ({ ...(await original<object>()), sendEmail }))
 
 const MASK = '••••••••'
@@ -43,7 +44,8 @@ beforeEach(async () => {
   await testDb.insert(platformSettings).values([
     { key: 'smtp_config', value: { ...server, ...from, passwordEncrypted: encrypt('smtp-secret') } },
     { key: 'cron_general', value: { appUrl: 'https://example.com', cronSecretEncrypted: encrypt('cron-secret') } },
-    { key: 'gift_link_expiry_days', value: 30 },
+    { key: 'gift_link_expiry_days', value: { days: 30 } },
+    { key: 'physical_copy_prices', value: { printed: 5000 } },
   ])
 })
 
@@ -55,11 +57,11 @@ describe.each(['support_agent', 'admin'] as const)('%s', (role) => {
 
     await expect(saveSmtpConfig({ data: { ...server, ...from, password: 'x' } })).rejects.toThrow(denied)
     await expect(deleteSmtpConfig()).rejects.toThrow(denied)
-    await expect(testSmtpConnection({ data: { recipientEmail: 'a@example.com' } })).rejects.toThrow(denied)
-    await expect(updatePlatformSetting({ data: { id, value: 1 } })).rejects.toThrow(denied)
+    await expect(testSmtpConnection()).rejects.toThrow(denied)
+    await expect(updatePlatformSetting({ data: { id, value: { days: 1 } } })).rejects.toThrow(denied)
 
     expect(decrypt((await storedSmtp()).passwordEncrypted)).toBe('smtp-secret')
-    expect((await setting('gift_link_expiry_days')).value).toBe(30)
+    expect((await setting('gift_link_expiry_days')).value).toEqual({ days: 30 })
     expect(sendEmail).not.toHaveBeenCalled()
   })
 })
@@ -72,12 +74,15 @@ describe('encrypted settings', () => {
     const settings = await getPlatformSettings()
     const response = JSON.stringify([settings, await getAdminSettingsData()])
 
-    expect(settings.map((s) => s.key)).toEqual(['gift_link_expiry_days'])
+    expect(settings.map((s) => [s.key, s.editable])).toEqual([
+      ['gift_link_expiry_days', true],
+      ['physical_copy_prices', false],
+    ])
     expect(response).not.toContain(passwordEncrypted)
     expect(response).not.toContain(cronSecretEncrypted)
   })
 
-  it.each(['smtp_config', 'cron_general'])('%s cannot be changed as a platform setting', async (key) => {
+  it.each(['smtp_config', 'cron_general', 'physical_copy_prices'])('%s cannot be changed as a platform setting', async (key) => {
     await signInAs(emails.super_admin)
     const before = await setting(key)
     await expect(updatePlatformSetting({ data: { id: before.id, value: {} } })).rejects.toThrow('cannot be changed here')
@@ -92,8 +97,31 @@ describe('super admin', () => {
 
   it('can change an ordinary setting', async () => {
     const { id } = await setting('gift_link_expiry_days')
-    await updatePlatformSetting({ data: { id, value: 14 } })
-    expect((await setting('gift_link_expiry_days')).value).toBe(14)
+    await updatePlatformSetting({ data: { id, value: { days: 14 } } })
+    expect((await setting('gift_link_expiry_days')).value).toEqual({ days: 14 })
+  })
+
+  it.each([14, { days: 0 }, { days: '14' }, { days: 14, extra: true }, null])(
+    'cannot save %j as the gift link expiry',
+    async (value) => {
+      const { id } = await setting('gift_link_expiry_days')
+      await expect(updatePlatformSetting({ data: { id, value } })).rejects.toThrow('Invalid value')
+      expect((await setting('gift_link_expiry_days')).value).toEqual({ days: 30 })
+    },
+  )
+
+  it('can send test emails only to themselves', async () => {
+    const [template] = await testDb
+      .insert(emailTemplates)
+      .values({ slug: 'test', name: 'Test', subject: 'Hi', htmlBody: '<p>Hi</p>' })
+      .returning()
+    const recipientEmail = 'victim@example.com'
+    await testSmtpConnection({ data: { recipientEmail } } as never)
+    await sendTestTemplateEmail({ data: { templateId: template.id, recipientEmail } as never })
+    expect(sendEmail.mock.calls).toEqual([
+      [expect.objectContaining({ to: emails.super_admin })],
+      [expect.objectContaining({ to: emails.super_admin })],
+    ])
   })
 
   it.each([

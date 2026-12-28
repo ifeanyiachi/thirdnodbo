@@ -14,6 +14,7 @@ import {
 import { requireAdmin } from './auth.functions'
 import { db } from './db'
 import { adminActionLogs, adminInternalNotes, users } from './db/schema'
+import { hasRoleAtLeast, type AdminRole } from './roles'
 import { escapeLike } from './utils'
 
 const PAGE_SIZE = 50
@@ -53,7 +54,7 @@ export const getAdminAuditLogs = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data: filters }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const conditions: SQL[] = []
 
@@ -130,7 +131,7 @@ export const getAdminAuditLogs = createServerFn({ method: 'GET' })
 
 export const getAuditFilterOptions = createServerFn({ method: 'GET' })
   .handler(async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [actions, targetTypes, admins] = await Promise.all([
       db
@@ -168,7 +169,7 @@ export const getAdminInternalNotes = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data: filters }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const conditions: SQL[] = []
 
@@ -216,6 +217,25 @@ export const getAdminInternalNotes = createServerFn({ method: 'GET' })
     }
   })
 
+/** Support agents may change only their own notes. The log keeps the old text of any change. */
+async function getNoteToChange(caller: { userId: string; role: AdminRole }, noteId: string) {
+  const [note] = await db
+    .select({
+      adminId: adminInternalNotes.adminId,
+      targetType: adminInternalNotes.targetType,
+      targetId: adminInternalNotes.targetId,
+      content: adminInternalNotes.content,
+    })
+    .from(adminInternalNotes)
+    .where(eq(adminInternalNotes.id, noteId))
+    .limit(1)
+  if (!note) throw new Error('Note not found')
+  if (note.adminId !== caller.userId && !hasRoleAtLeast(caller.role, 'admin')) {
+    throw new Error('You can only change your own notes')
+  }
+  return note
+}
+
 const internalNoteSchema = z.object({
   id: z.uuid().optional(),
   targetType: z.string().trim().min(1).max(50),
@@ -226,29 +246,31 @@ const internalNoteSchema = z.object({
 export const upsertAdminInternalNote = createServerFn({ method: 'POST' })
   .validator((input: z.input<typeof internalNoteSchema>) => internalNoteSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    const caller = await requireAdmin('support_agent')
 
     // An edit keeps the note's own target, so the log cannot name a different record.
-    let target: { targetType: string; targetId: string } | undefined
+    let target: { targetType: string; targetId: string }
+    let previousContent: string | undefined
     if (data.id) {
-      ;[target] = await db
+      const note = await getNoteToChange(caller, data.id)
+      target = note
+      previousContent = note.content
+      await db
         .update(adminInternalNotes)
         .set({ content: data.content, updatedAt: new Date() })
         .where(eq(adminInternalNotes.id, data.id))
-        .returning({ targetType: adminInternalNotes.targetType, targetId: adminInternalNotes.targetId })
-      if (!target) throw new Error('Note not found')
     } else {
       if (!z.uuid().safeParse(data.targetId).success) throw new Error('Target ID must be a UUID')
       target = { targetType: data.targetType, targetId: data.targetId }
-      await db.insert(adminInternalNotes).values({ adminId: userId, ...target, content: data.content })
+      await db.insert(adminInternalNotes).values({ adminId: caller.userId, ...target, content: data.content })
     }
 
     await logAdminAction(
-      userId,
+      caller.userId,
       data.id ? 'update_internal_note' : 'create_internal_note',
       target.targetType,
       target.targetId,
-      { noteContent: data.content.slice(0, 200) },
+      { noteContent: data.content, ...(previousContent !== undefined ? { previousContent } : {}) },
     )
 
     return { ok: true }
@@ -257,19 +279,13 @@ export const upsertAdminInternalNote = createServerFn({ method: 'POST' })
 export const deleteAdminInternalNote = createServerFn({ method: 'POST' })
   .validator((input: { id: string }) => input)
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
-
-    const [note] = await db
-      .select({ targetType: adminInternalNotes.targetType, targetId: adminInternalNotes.targetId })
-      .from(adminInternalNotes)
-      .where(eq(adminInternalNotes.id, data.id))
-      .limit(1)
+    const caller = await requireAdmin('support_agent')
+    const note = await getNoteToChange(caller, data.id)
 
     await db.delete(adminInternalNotes).where(eq(adminInternalNotes.id, data.id))
-
-    if (note) {
-      await logAdminAction(userId, 'delete_internal_note', note.targetType, note.targetId)
-    }
+    await logAdminAction(caller.userId, 'delete_internal_note', note.targetType, note.targetId, {
+      previousContent: note.content,
+    })
 
     return { ok: true }
   })

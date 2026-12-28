@@ -43,7 +43,6 @@ export function TemplateEditor({
   onCancel: () => void
   isPending: boolean
 }) {
-  const [testEmail, setTestEmail] = useState('')
   const [isTesting, setIsTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
@@ -79,12 +78,12 @@ export function TemplateEditor({
   }
 
   async function handleSendTest() {
-    if (!testEmail.trim() || !form.id) return
+    if (!form.id) return
     setIsTesting(true)
     setTestResult(null)
     try {
       const result = await sendTestTemplateEmail({
-        data: { templateId: form.id, recipientEmail: testEmail.trim() },
+        data: { templateId: form.id },
       })
       setTestResult(result)
     } catch (err) {
@@ -254,36 +253,20 @@ export function TemplateEditor({
             Send Test Email
           </h3>
           <p className="mb-3 text-xs text-muted-foreground">
-            Sends this template with sample variable values to the specified address.
+            Sends this template with sample variable values to your own address.
           </p>
-          <div className="flex items-end gap-3">
-            <div className="flex-1 space-y-1.5">
-              <label htmlFor="tpl-test-email" className="text-sm font-medium text-foreground">Recipient</label>
-              <input
-                type="email"
-                id="tpl-test-email"
-                value={testEmail}
-                onChange={(e) => {
-                  setTestEmail(e.target.value)
-                  setTestResult(null)
-                }}
-                placeholder="you@example.com"
-                className={inputClass}
-              />
-            </div>
-            <Button
-              onClick={handleSendTest}
-              disabled={isTesting || !testEmail.trim()}
-              variant="outline"
-            >
-              {isTesting ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Send className="size-3.5" />
-              )}
-              {isTesting ? 'Sending...' : 'Send Test'}
-            </Button>
-          </div>
+          <Button
+            onClick={handleSendTest}
+            disabled={isTesting}
+            variant="outline"
+          >
+            {isTesting ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Send className="size-3.5" />
+            )}
+            {isTesting ? 'Sending...' : 'Send Test'}
+          </Button>
           {testResult && (
             <div
               className={cn(

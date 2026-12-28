@@ -17,6 +17,7 @@ import {
 import { COUNTRY_OPTIONS, getCurrencyForCountry } from '@/lib/country'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { RequireRole } from '@/components/admin/require-role'
 
 const inputClass =
   'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
@@ -252,10 +253,12 @@ function VendorsPage() {
             {vendors.length} {vendors.length === 1 ? 'vendor' : 'vendors'}
           </p>
           {!isAdding && (
-            <Button size="sm" onClick={openAdd} className="gap-1.5">
-              <Plus className="size-3.5" />
-              Add vendor
-            </Button>
+            <RequireRole>
+              <Button size="sm" onClick={openAdd} className="gap-1.5">
+                <Plus className="size-3.5" />
+                Add vendor
+              </Button>
+            </RequireRole>
           )}
         </div>
 
@@ -336,17 +339,19 @@ function VendorsPage() {
                       </span>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        setConfirmDeleteId(vendor.id)
-                      }}
-                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                    <RequireRole>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          setConfirmDeleteId(vendor.id)
+                        }}
+                        className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </RequireRole>
 
                     <ChevronRight className="size-4 text-muted-foreground" />
                   </Link>

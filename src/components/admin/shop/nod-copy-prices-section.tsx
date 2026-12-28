@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { saveNodCopyPrices, type NodCopyPrices } from '@/lib/admin-shipping.functions'
 import { Button } from '@/components/ui/button'
+import { RequireRole, useHasRole } from '@/components/admin/require-role'
 
 const COPIES = [
   { key: 'printed', label: 'Printed copy' },
@@ -11,6 +12,7 @@ const COPIES = [
 /** Prices for the paper copy a sender can add to a nod. Delivery comes from the prices below. */
 export function NodCopyPricesSection({ prices }: { prices: NodCopyPrices }) {
   const router = useRouter()
+  const canEdit = useHasRole('admin')
   const [form, setForm] = useState({ printed: prices.printed ?? '', handwritten: prices.handwritten ?? '' })
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [error, setError] = useState('')
@@ -44,6 +46,7 @@ export function NodCopyPricesSection({ prices }: { prices: NodCopyPrices }) {
               <input
                 id={`copy-${key}`}
                 inputMode="decimal"
+                readOnly={!canEdit}
                 value={form[key]}
                 onChange={(e) => { setForm({ ...form, [key]: e.target.value }); setStatus('idle') }}
                 placeholder="Not offered"
@@ -52,9 +55,11 @@ export function NodCopyPricesSection({ prices }: { prices: NodCopyPrices }) {
             </div>
           </div>
         ))}
-        <Button type="submit" disabled={status === 'saving'}>
-          {status === 'saving' ? 'Saving...' : status === 'saved' ? 'Saved' : 'Save prices'}
-        </Button>
+        <RequireRole>
+          <Button type="submit" disabled={status === 'saving'}>
+            {status === 'saving' ? 'Saving...' : status === 'saved' ? 'Saved' : 'Save prices'}
+          </Button>
+        </RequireRole>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
     </form>

@@ -29,6 +29,7 @@ import {
   deleteDeliveryPartner,
 } from '@/lib/admin-delivery.functions'
 import { cn, formatRelativeDate } from '@/lib/utils'
+import { RequireRole, useHasRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/deliveries')({
   loader: () => getAdminDeliveries({ data: {} }),
@@ -393,6 +394,7 @@ function DeliveryDetailPanel({
   onLoadPartners: () => Promise<Partner[]>
 }) {
   const { delivery, history, allowedTransitions } = detail
+  const canEdit = useHasRole('admin')
 
   return (
     <div className="mb-2 ml-5 rounded-b-xl border border-t-0 border-border bg-card px-6 py-5">
@@ -413,7 +415,7 @@ function DeliveryDetailPanel({
         <div className="space-y-5">
           <StatusActionsSection
             delivery={delivery}
-            allowedTransitions={allowedTransitions}
+            allowedTransitions={canEdit ? allowedTransitions : []}
             onStatusChange={onStatusChange}
           />
           <StatusHistorySection history={history} />
@@ -617,13 +619,15 @@ function TrackingSection({
             )}
           </div>
           {delivery.status !== 'delivered' && delivery.status !== 'failed' && (
-            <button
-              type="button"
-              onClick={handleEdit}
-              className="mt-2 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              Edit Tracking
-            </button>
+            <RequireRole>
+              <button
+                type="button"
+                onClick={handleEdit}
+                className="mt-2 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                Edit Tracking
+              </button>
+            </RequireRole>
           )}
         </div>
       ) : (
@@ -908,16 +912,18 @@ function AdminNotesSection({
           ) : (
             <p className="text-xs text-muted-foreground">No admin notes.</p>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setNotes(delivery.adminNotes ?? '')
-              setEditing(true)
-            }}
-            className="mt-2 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-          >
-            {delivery.adminNotes ? 'Edit' : 'Add Note'}
-          </button>
+          <RequireRole>
+            <button
+              type="button"
+              onClick={() => {
+                setNotes(delivery.adminNotes ?? '')
+                setEditing(true)
+              }}
+              className="mt-2 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {delivery.adminNotes ? 'Edit' : 'Add Note'}
+            </button>
+          </RequireRole>
         </div>
       ) : (
         <div className="mt-2 space-y-2">
@@ -1076,34 +1082,36 @@ function PartnersPanel({
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(partner)}
-                      className={cn(
-                        'rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
-                        partner.isActive
-                          ? 'text-amber-700 hover:bg-amber-50'
-                          : 'text-green-700 hover:bg-green-50',
-                      )}
-                    >
-                      {partner.isActive ? 'Deactivate' : 'Activate'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEdit(partner)}
-                      className="rounded-md px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(partner.id)}
-                      className="rounded-md px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
-                    >
-                      Delete
-                    </button>
-                  </div>
+                  <RequireRole>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(partner)}
+                        className={cn(
+                          'rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
+                          partner.isActive
+                            ? 'text-amber-700 hover:bg-amber-50'
+                            : 'text-green-700 hover:bg-green-50',
+                        )}
+                      >
+                        {partner.isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startEdit(partner)}
+                        className="rounded-md px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(partner.id)}
+                        className="rounded-md px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </RequireRole>
                 </div>
               )}
             </div>
@@ -1131,16 +1139,18 @@ function PartnersPanel({
             />
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
-              resetForm()
-              setAdding(true)
-            }}
-            className="mt-3 w-full rounded-lg border border-dashed border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
-          >
-            + Add Partner
-          </button>
+          <RequireRole>
+            <button
+              type="button"
+              onClick={() => {
+                resetForm()
+                setAdding(true)
+              }}
+              className="mt-3 w-full rounded-lg border border-dashed border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+            >
+              + Add Partner
+            </button>
+          </RequireRole>
         )}
       </div>
     </div>

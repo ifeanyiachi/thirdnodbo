@@ -13,7 +13,7 @@ import { shippingZones, shippingZoneCountries, shippingRates } from './db/schema
 // (src/lib/shipping-zones.ts in the main app).
 
 export const getDeliveryPrices = createServerFn({ method: 'GET' }).handler(async (): Promise<CountryPrices[]> => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
   const [zones, rates] = await Promise.all([
     db
       .select({
@@ -141,7 +141,7 @@ const copyPriceSchema = z
   .nullable()
 
 export const getNodCopyPrices = createServerFn({ method: 'GET' }).handler(async (): Promise<NodCopyPrices> => {
-  await requireAdmin()
+  await requireAdmin('support_agent')
   const value = await getPlatformSettingValue<Partial<NodCopyPrices>>(NOD_COPY_PRICES_KEY)
   return { printed: value?.printed ?? null, handwritten: value?.handwritten ?? null }
 })

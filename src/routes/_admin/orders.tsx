@@ -26,6 +26,7 @@ import {
   updateOrderNotes,
 } from '@/lib/admin-orders.functions'
 import { cn, formatRelativeDate, formatPrice } from '@/lib/utils'
+import { RequireRole, useHasRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/orders')({
   loader: () => getAdminOrders({ data: {} }),
@@ -398,6 +399,7 @@ function OrderDetailPanel({
   onNotesUpdate: (orderId: string, notes: string) => Promise<void>
 }) {
   const { order, items, payments, allowedTransitions } = detail
+  const canEdit = useHasRole('admin')
 
   return (
     <div className="mb-2 ml-5 rounded-b-xl border border-t-0 border-border bg-card px-6 py-5">
@@ -415,7 +417,7 @@ function OrderDetailPanel({
         <div className="space-y-5">
           <StatusActionsSection
             order={order}
-            allowedTransitions={allowedTransitions}
+            allowedTransitions={canEdit ? allowedTransitions : []}
             onStatusChange={onStatusChange}
           />
           <PaymentHistorySection
@@ -642,16 +644,18 @@ function LineItemCard({
         item.fulfillmentStatus !== 'cancelled' &&
         item.fulfillmentStatus !== 'refunded' && (
           <div className="mt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <Truck className="mr-1 inline size-3" />
-              {item.fulfillmentStatus === 'shipped'
-                ? 'Mark Delivered'
-                : 'Update Fulfillment'}
-            </button>
+            <RequireRole>
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                <Truck className="mr-1 inline size-3" />
+                {item.fulfillmentStatus === 'shipped'
+                  ? 'Mark Delivered'
+                  : 'Update Fulfillment'}
+              </button>
+            </RequireRole>
           </div>
         )}
 
@@ -934,14 +938,16 @@ function PaymentHistorySection({
             {(p.status === 'completed' || p.status === 'partially_refunded')
               && p.refundStatus !== 'pending'
               && Number(p.remainingRefundAmount) > 0 && (
-              <button
-                type="button"
-                onClick={() => startRefund(p.id, p.remainingRefundAmount ?? p.amount ?? '0')}
-                className="mt-2 flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50"
-              >
-                <RotateCcw className="size-3" />
-                Initiate Refund
-              </button>
+              <RequireRole>
+                <button
+                  type="button"
+                  onClick={() => startRefund(p.id, p.remainingRefundAmount ?? p.amount ?? '0')}
+                  className="mt-2 flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50"
+                >
+                  <RotateCcw className="size-3" />
+                  Initiate Refund
+                </button>
+              </RequireRole>
             )}
 
             {refundingId === p.id && (

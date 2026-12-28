@@ -14,7 +14,7 @@ function maskApiKey(key: string | null): string | null {
 
 export const getAdminAiSettings = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [settings] = await db
       .select()
@@ -62,7 +62,14 @@ const upsertSchema = z.object({
 export const saveAdminAiSettings = createServerFn({ method: 'POST' })
   .validator((data: unknown) => upsertSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin()
+    // The key and models decide where users' messages go and what they cost.
+    const changesConnection = [
+      data.openrouterApiKey,
+      data.modelSlotA,
+      data.modelSlotB,
+      data.activeModelSlot,
+    ].some((value) => value !== undefined)
+    const { userId } = await requireAdmin(changesConnection ? 'super_admin' : 'admin')
 
     const updateData: Record<string, unknown> = { updatedAt: new Date() }
 
@@ -110,7 +117,7 @@ export const saveAdminAiSettings = createServerFn({ method: 'POST' })
 
 export const testAdminAiConnection = createServerFn({ method: 'POST' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('super_admin')
 
     const [settings] = await db
       .select()
@@ -158,7 +165,7 @@ export const testAdminAiConnection = createServerFn({ method: 'POST' }).handler(
 
 export const getAiUsageStats = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const usage = await db
       .select({

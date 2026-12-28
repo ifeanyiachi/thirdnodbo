@@ -8,7 +8,7 @@ import { products, productImages, vendors } from './db/schema'
 
 export const getAdminVendors = createServerFn({ method: 'GET' }).handler(
   async () => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const rows = await db
       .select({
@@ -41,7 +41,7 @@ const vendorIdSchema = z.uuid()
 export const getAdminVendorDetail = createServerFn({ method: 'GET' })
   .validator((input: unknown) => vendorIdSchema.parse(input))
   .handler(async ({ data: vendorId }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [vendor] = await db
       .select({

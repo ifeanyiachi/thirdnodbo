@@ -32,7 +32,7 @@ export const getAdminWorkspaces = createServerFn({ method: 'GET' })
     }) => input,
   )
   .handler(async ({ data: filters }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const conditions: SQL[] = []
 
@@ -115,7 +115,7 @@ export const getAdminWorkspaces = createServerFn({ method: 'GET' })
 export const getAdminWorkspaceDetail = createServerFn({ method: 'GET' })
   .validator((input: { workspaceId: string }) => input)
   .handler(async ({ data }) => {
-    await requireAdmin()
+    await requireAdmin('support_agent')
 
     const [workspace] = await db
       .select({

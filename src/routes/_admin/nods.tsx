@@ -13,6 +13,7 @@ import {
 import { getAdminNods, updateNodStatus } from '@/lib/admin-nods.functions'
 import { cn, formatRelativeDate } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { RequireRole } from '@/components/admin/require-role'
 
 export const Route = createFileRoute('/_admin/nods')({
   loader: () => getAdminNods({ data: {} }),
@@ -271,24 +272,28 @@ function NodDetailPanel({ nod, onAction }: { nod: NodRow; onAction: (nodId: stri
           ) : (
             <div className="space-y-2">
               {nod.status !== 'hidden' && nod.status !== 'deleted' && (
-                <button
-                  type="button"
-                  onClick={() => setConfirming('hidden')}
-                  className="flex w-full items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-left text-xs transition-colors hover:bg-muted"
-                >
-                  <EyeOff className="size-3.5 text-amber-600" />
-                  <span className="font-medium text-foreground">Hide nod</span>
-                </button>
+                <RequireRole>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming('hidden')}
+                    className="flex w-full items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-left text-xs transition-colors hover:bg-muted"
+                  >
+                    <EyeOff className="size-3.5 text-amber-600" />
+                    <span className="font-medium text-foreground">Hide nod</span>
+                  </button>
+                </RequireRole>
               )}
               {nod.status !== 'deleted' && (
-                <button
-                  type="button"
-                  onClick={() => setConfirming('deleted')}
-                  className="flex w-full items-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-left text-xs transition-colors hover:bg-red-50"
-                >
-                  <Trash2 className="size-3.5 text-red-600" />
-                  <span className="font-medium text-foreground">Delete nod</span>
-                </button>
+                <RequireRole>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming('deleted')}
+                    className="flex w-full items-center gap-2 rounded-lg border border-red-200 px-4 py-2.5 text-left text-xs transition-colors hover:bg-red-50"
+                  >
+                    <Trash2 className="size-3.5 text-red-600" />
+                    <span className="font-medium text-foreground">Delete nod</span>
+                  </button>
+                </RequireRole>
               )}
               <a
                 href={`${import.meta.env.VITE_THIRDNOD_URL ?? 'https://thirdnod.com'}/n/${nod.id}`}
