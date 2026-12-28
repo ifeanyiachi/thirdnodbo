@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Users,
   ShieldAlert,
+  ShieldCheck,
   FileText,
   ShoppingBag,
   Tag,
@@ -25,6 +26,7 @@ import {
   Bot,
   Timer,
 } from 'lucide-react'
+import { ConfirmCodeDialog } from '@/components/admin/confirm-code'
 import { Toaster } from '@/components/ui/sonner'
 import { getAdminSession } from '@/lib/auth.functions'
 import { signOut } from '@/lib/auth-client'
@@ -92,6 +94,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { label: 'Cron Jobs', to: '/cron', icon: Timer, role: 'admin' },
       { label: 'AI Agent', to: '/ai-agent', icon: Bot, role: 'admin' },
       { label: 'Audit Log', to: '/audit', icon: ScrollText },
+      { label: 'Security', to: '/security', icon: ShieldCheck },
       { label: 'Settings', to: '/settings', icon: Settings, role: 'admin' },
     ],
   },
@@ -162,6 +165,7 @@ function AdminLayout() {
       <main className="flex flex-1 flex-col overflow-hidden">
         <Outlet />
       </main>
+      <ConfirmCodeDialog />
       <Toaster />
     </div>
   )

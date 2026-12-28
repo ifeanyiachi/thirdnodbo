@@ -1,9 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, isNull, isNotNull, type SQL } from 'drizzle-orm'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import { users, nods, nodRecipients, flagReports } from './db/schema'
+import { getTwoFactorStatus } from './services/admin-two-factor'
 import { setUserStatus, type UserStatus } from './services/user-status'
 import { escapeLike } from './utils'
 
@@ -121,7 +122,7 @@ export const getAdminUser = createServerFn({ method: 'GET' })
 
     if (!user) return null
 
-    const [recentNods, flagCount] = await Promise.all([
+    const [recentNods, flagCount, authenticatorOn] = await Promise.all([
       db
         .select({
           id: nods.id,
@@ -142,9 +143,10 @@ export const getAdminUser = createServerFn({ method: 'GET' })
         .innerJoin(nods, eq(nods.id, flagReports.nodId))
         .where(eq(nods.senderId, userId))
         .then((r) => r[0]?.value ?? 0),
+      getTwoFactorStatus(userId).then((status) => status.on),
     ])
 
-    return { user, recentNods, flagCount }
+    return { user, recentNods, flagCount, authenticatorOn }
   })
 
 export const updateUserStatus = createServerFn({ method: 'POST' })
@@ -167,7 +169,7 @@ export const updateUserAdminRole = createServerFn({ method: 'POST' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    const caller = await requireAdmin('super_admin')
+    const caller = await requireAdmin('super_admin', { recentCode: true })
 
     if (caller.userId === data.userId) {
       throw new Error('Cannot modify your own admin role')

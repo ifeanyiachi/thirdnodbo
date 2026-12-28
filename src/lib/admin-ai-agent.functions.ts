@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq } from 'drizzle-orm'
 import { db } from './db'
 import { aiAgentSettings, aiAgentUsage } from './db/schema'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 
 function maskApiKey(key: string | null): string | null {
@@ -69,7 +69,9 @@ export const saveAdminAiSettings = createServerFn({ method: 'POST' })
       data.modelSlotB,
       data.activeModelSlot,
     ].some((value) => value !== undefined)
-    const { userId } = await requireAdmin(changesConnection ? 'super_admin' : 'admin')
+    const { userId } = changesConnection
+      ? await requireAdmin('super_admin', { recentCode: true })
+      : await requireAdmin('admin')
 
     const updateData: Record<string, unknown> = { updatedAt: new Date() }
 

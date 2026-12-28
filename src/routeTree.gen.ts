@@ -24,6 +24,7 @@ import { Route as AdminGiftCardsRouteImport } from './routes/_admin/gift-cards'
 import { Route as AdminModerationRouteImport } from './routes/_admin/moderation'
 import { Route as AdminNodsRouteImport } from './routes/_admin/nods'
 import { Route as AdminOrdersRouteImport } from './routes/_admin/orders'
+import { Route as AdminSecurityRouteImport } from './routes/_admin/security'
 import { Route as AdminSendNodsRouteImport } from './routes/_admin/send-nods'
 import { Route as AdminSettingsRouteImport } from './routes/_admin/settings'
 import { Route as AdminStoreCreditRouteImport } from './routes/_admin/store-credit'
@@ -112,6 +113,11 @@ const AdminNodsRoute = AdminNodsRouteImport.update({
 const AdminOrdersRoute = AdminOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSecurityRoute = AdminSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminSendNodsRoute = AdminSendNodsRouteImport.update({
@@ -209,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/moderation': typeof AdminModerationRoute
   '/nods': typeof AdminNodsRoute
   '/orders': typeof AdminOrdersRoute
+  '/security': typeof AdminSecurityRoute
   '/send-nods': typeof AdminSendNodsRoute
   '/settings': typeof AdminSettingsRoute
   '/store-credit': typeof AdminStoreCreditRoute
@@ -240,6 +247,7 @@ export interface FileRoutesByTo {
   '/moderation': typeof AdminModerationRoute
   '/nods': typeof AdminNodsRoute
   '/orders': typeof AdminOrdersRoute
+  '/security': typeof AdminSecurityRoute
   '/send-nods': typeof AdminSendNodsRoute
   '/settings': typeof AdminSettingsRoute
   '/store-credit': typeof AdminStoreCreditRoute
@@ -273,6 +281,7 @@ export interface FileRoutesById {
   '/_admin/moderation': typeof AdminModerationRoute
   '/_admin/nods': typeof AdminNodsRoute
   '/_admin/orders': typeof AdminOrdersRoute
+  '/_admin/security': typeof AdminSecurityRoute
   '/_admin/send-nods': typeof AdminSendNodsRoute
   '/_admin/settings': typeof AdminSettingsRoute
   '/_admin/store-credit': typeof AdminStoreCreditRoute
@@ -306,6 +315,7 @@ export interface FileRouteTypes {
     | '/moderation'
     | '/nods'
     | '/orders'
+    | '/security'
     | '/send-nods'
     | '/settings'
     | '/store-credit'
@@ -337,6 +347,7 @@ export interface FileRouteTypes {
     | '/moderation'
     | '/nods'
     | '/orders'
+    | '/security'
     | '/send-nods'
     | '/settings'
     | '/store-credit'
@@ -369,6 +380,7 @@ export interface FileRouteTypes {
     | '/_admin/moderation'
     | '/_admin/nods'
     | '/_admin/orders'
+    | '/_admin/security'
     | '/_admin/send-nods'
     | '/_admin/settings'
     | '/_admin/store-credit'
@@ -500,6 +512,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminOrdersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/_admin/security': {
+      id: '/_admin/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof AdminSecurityRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/_admin/send-nods': {
       id: '/_admin/send-nods'
       path: '/send-nods'
@@ -621,6 +640,7 @@ interface AdminRouteChildren {
   AdminModerationRoute: typeof AdminModerationRoute
   AdminNodsRoute: typeof AdminNodsRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
+  AdminSecurityRoute: typeof AdminSecurityRoute
   AdminSendNodsRoute: typeof AdminSendNodsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStoreCreditRoute: typeof AdminStoreCreditRoute
@@ -650,6 +670,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminModerationRoute: AdminModerationRoute,
   AdminNodsRoute: AdminNodsRoute,
   AdminOrdersRoute: AdminOrdersRoute,
+  AdminSecurityRoute: AdminSecurityRoute,
   AdminSendNodsRoute: AdminSendNodsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStoreCreditRoute: AdminStoreCreditRoute,

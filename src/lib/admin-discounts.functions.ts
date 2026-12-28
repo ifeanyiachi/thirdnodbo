@@ -9,7 +9,7 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import { discountCodes, discountUsage, users, orders } from './db/schema'

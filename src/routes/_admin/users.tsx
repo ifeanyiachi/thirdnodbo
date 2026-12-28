@@ -21,10 +21,13 @@ import {
   updateUserStatus,
   updateUserAdminRole,
 } from '@/lib/admin-users.functions'
+import { resetAuthenticator } from '@/lib/admin-two-factor.functions'
 import { adminGrantCredit, getAdminUserWallet } from '@/lib/admin-store-credit.functions'
 import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
 import { hasRoleAtLeast, outranks, type AdminRole } from '@/lib/roles'
+import { withCode } from '@/components/admin/confirm-code'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/users')({
   loader: () => getAdminUsers({ data: {} }),
@@ -118,11 +121,28 @@ function AdminUsersPage() {
     }
   }
 
+  const handleResetAuthenticator = async (userId: string) => {
+    if (!confirm('Reset this admin’s authenticator app? They will be signed out, and need only a password until they set up a new one.')) return
+    try {
+      await withCode(() => resetAuthenticator({ data: { userId } }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not reset the authenticator app')
+      return
+    }
+    toast.success('Authenticator app reset')
+    setUserDetail((prev) => (prev?.user.id === userId ? { ...prev, authenticatorOn: false } : prev))
+  }
+
   const handleRoleChange = async (
     userId: string,
     adminRole: 'super_admin' | 'admin' | 'support_agent' | null,
   ) => {
-    await updateUserAdminRole({ data: { userId, adminRole } })
+    try {
+      await withCode(() => updateUserAdminRole({ data: { userId, adminRole } }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not change the role')
+      return
+    }
     setUsersList((prev) =>
       prev.map((u) => (u.id === userId ? { ...u, adminRole } : u)),
     )
@@ -200,6 +220,7 @@ function AdminUsersPage() {
                   onStatusChange={handleStatusChange}
                   onRoleChange={handleRoleChange}
                   caller={adminUser}
+                  onResetAuthenticator={handleResetAuthenticator}
                   canGrantCredit={adminUser.adminRole === 'admin' || adminUser.adminRole === 'super_admin'}
                 />
               )}
@@ -305,15 +326,17 @@ function UserDetailPanel({
   onStatusChange,
   onRoleChange,
   caller,
+  onResetAuthenticator,
   canGrantCredit,
 }: {
   detail: UserDetail
   caller: { id: string; adminRole: AdminRole }
+  onResetAuthenticator: (userId: string) => void
   onStatusChange: (userId: string, status: 'active' | 'suspended' | 'banned') => void
   onRoleChange: (userId: string, role: 'super_admin' | 'admin' | 'support_agent' | null) => void
   canGrantCredit: boolean
 }) {
-  const { user, recentNods, flagCount } = detail
+  const { user, recentNods, flagCount, authenticatorOn } = detail
   const isSelf = caller.id === user.id
   const canBan = hasRoleAtLeast(caller.adminRole, 'admin')
   const canChangeStatus =
@@ -375,6 +398,15 @@ function UserDetailPanel({
                 </select>
               </label>
             </div>
+            {canChangeRole && authenticatorOn && (
+              <button
+                type="button"
+                onClick={() => onResetAuthenticator(user.id)}
+                className="mt-3 rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                Reset authenticator app
+              </button>
+            )}
           </div>
         </div>
 
@@ -455,9 +487,9 @@ function StoreCreditPanel({
     setError('')
     requestId.current ??= crypto.randomUUID()
     try {
-      const result = await adminGrantCredit({
+      const result = await withCode(() => adminGrantCredit({
         data: { userId, requestId: requestId.current, amount, reason },
-      })
+      }))
       setBalance(result.balance)
       setSuccess(`${formatPrice(amount, 'NGN')} added to ${userLabel}.`)
       setAmount('')

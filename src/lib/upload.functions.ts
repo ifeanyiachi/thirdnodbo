@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE_MB } from './constants'
 import {
   storeInR2,

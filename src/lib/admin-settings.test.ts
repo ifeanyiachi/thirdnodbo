@@ -12,7 +12,7 @@ import {
   updatePlatformSetting,
 } from './admin-settings.functions'
 import { decrypt, encrypt } from './crypto'
-import { emailTemplates, platformSettings } from './db/schema'
+import { emailTemplates, platformSettings, rateLimitBuckets } from './db/schema'
 
 const sendEmail = vi.hoisted(() => vi.fn(async (_: { to: string }) => ({ ok: true })))
 vi.mock('./email', async (original) => ({ ...(await original<object>()), sendEmail }))
@@ -40,6 +40,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   sendEmail.mockClear()
+  await testDb.delete(rateLimitBuckets)
   await testDb.delete(platformSettings)
   await testDb.insert(platformSettings).values([
     { key: 'smtp_config', value: { ...server, ...from, passwordEncrypted: encrypt('smtp-secret') } },

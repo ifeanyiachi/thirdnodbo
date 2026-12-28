@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, sql, count } from 'drizzle-orm'
 import { db } from './db'
 import { wishlists, wishlistItems, users } from './db/schema'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 
 export const getAdminWishlists = createServerFn({ method: 'GET' }).handler(

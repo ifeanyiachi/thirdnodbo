@@ -1,10 +1,12 @@
 import { betterAuth } from 'better-auth'
 import { APIError, BASE_ERROR_CODES } from 'better-auth'
+import { createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { db } from './db'
 import * as schema from './db/schema'
+import { clientIpHeaders, rateLimit } from './rate-limit'
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -19,9 +21,23 @@ export const auth = betterAuth({
     minPasswordLength: 8,
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 30,
-    updateAge: 60 * 60 * 24,
+    // Matches the 12-hour limit in services/admin-two-factor.ts.
+    expiresIn: 60 * 60 * 12,
+    disableSessionRefresh: true,
     // No cookieCache: a cached session would outlive a ban or a revoked session.
+  },
+  hooks: {
+    // Counted for every address, with an account or not, so the answer doesn't say which.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-in/email' || typeof ctx.body?.email !== 'string') return
+      const { ok } = await rateLimit({
+        name: 'admin-sign-in-email',
+        key: ctx.body.email.trim().toLowerCase().slice(0, 255),
+        limit: 10,
+        windowMs: 15 * 60_000,
+      })
+      if (!ok) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many attempts. Please try again in 15 minutes.' })
+    }),
   },
   databaseHooks: {
     session: {
@@ -50,6 +66,9 @@ export const auth = betterAuth({
   advanced: {
     database: {
       generateId: 'uuid',
+    },
+    ipAddress: {
+      ipAddressHeaders: clientIpHeaders(),
     },
   },
   plugins: [tanstackStartCookies()],

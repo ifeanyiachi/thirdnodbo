@@ -5,7 +5,7 @@ import { db } from './db'
 import { platformSettings, emailTemplates, featureFlags } from './db/schema'
 import { encrypt } from './crypto'
 import { sendEmail, interpolateTemplate } from './email'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { isEditablePlatformSetting, PLATFORM_SETTING_SCHEMAS } from './platform-setting-schemas'
 import { logAdminAction } from './admin-audit.functions'
 
@@ -104,7 +104,7 @@ const saveSmtpConfigSchema = z.object({
 export const saveSmtpConfig = createServerFn({ method: 'POST' })
   .validator((data: unknown) => saveSmtpConfigSchema.parse(data))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('super_admin')
+    const { userId } = await requireAdmin('super_admin', { recentCode: true })
 
     let passwordEncrypted: string
 
@@ -172,7 +172,7 @@ export const saveSmtpConfig = createServerFn({ method: 'POST' })
 
 export const deleteSmtpConfig = createServerFn({ method: 'POST' }).handler(
   async () => {
-    const { userId } = await requireAdmin('super_admin')
+    const { userId } = await requireAdmin('super_admin', { recentCode: true })
     await db
       .delete(platformSettings)
       .where(eq(platformSettings.key, 'smtp_config'))

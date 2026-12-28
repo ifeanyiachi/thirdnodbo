@@ -1,5 +1,7 @@
 import { hashPassword } from 'better-auth/crypto'
+import { readAdminSession } from '@/lib/admin-session'
 import { accounts, users } from '@/lib/db/schema'
+import { markSessionChecked } from '@/lib/services/admin-two-factor'
 import { Route } from '@/routes/api/auth/$'
 import { testDb } from './db'
 import { requestHeaders } from './request'
@@ -47,13 +49,17 @@ export function signOutLocally() {
   requestHeaders.current = new Headers()
 }
 
-/** Signs in through the real endpoint and uses its cookies for later calls. */
-export async function signInAs(email: string, password = PASSWORD) {
+/**
+ * Signs in through the real endpoint and uses its cookies for later calls. Also records a code
+ * check, unless `code` is false, so most tests don't need an authenticator.
+ */
+export async function signInAs(email: string, password = PASSWORD, { code = true } = {}) {
   signOutLocally()
   const response = await authRequest('POST', '/sign-in/email', { email, password })
   if (response.ok) {
     const cookie = response.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
     requestHeaders.current = new Headers({ cookie })
+    if (code) await markSessionChecked((await readAdminSession())!.sessionId)
   }
   return response
 }

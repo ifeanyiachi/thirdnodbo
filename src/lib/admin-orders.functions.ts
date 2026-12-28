@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { logAdminAction } from './admin-audit.functions'
 import { db } from './db'
 import {
@@ -300,7 +300,7 @@ export const initiateRefund = createServerFn({ method: 'POST' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('admin')
+    const { userId } = await requireAdmin('admin', { recentCode: true })
 
     if (!env.THIRDNOD_PAYMENT_API_SECRET) {
       throw new Error('Payment service boundary is not configured')

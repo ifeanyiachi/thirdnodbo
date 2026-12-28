@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod/v4'
 import { count, eq, and, isNull, gte, lte, sql, desc } from 'drizzle-orm'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { db } from './db'
 import {
   users,

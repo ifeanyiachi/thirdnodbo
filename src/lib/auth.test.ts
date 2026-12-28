@@ -2,8 +2,9 @@ import { eq } from 'drizzle-orm'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { authRequest, createUser, PASSWORD, signInAs, signOutLocally } from '@/test/auth'
 import { createTables, testDb } from '@/test/db'
-import { getAdminSession, requireAdmin } from './auth.functions'
-import { sessions, users } from './db/schema'
+import { requireAdmin } from './admin-session'
+import { getAdminSession } from './auth.functions'
+import { rateLimitBuckets, sessions, users } from './db/schema'
 
 beforeAll(createTables)
 beforeEach(signOutLocally)
@@ -92,9 +93,18 @@ describe('auth endpoints', () => {
     expect((await authRequest(method, path)).status).toBe(404)
   })
 
-  it('still limits sign-in attempts', async () => {
-    const attempt = () => authRequest('POST', '/sign-in/email', { email: 'a@example.com', password: 'x' }, '203.0.113.9')
+  it.each([
+    ['address', () => ['203.0.113.9', `${crypto.randomUUID()}@example.com`]],
+    ['email', () => [crypto.randomUUID(), 'Target@example.com']],
+  ] as const)('limit sign-in attempts per %s, counted in the database', async (_label, next) => {
+    const attempt = () => {
+      const [ip, email] = next()
+      return authRequest('POST', '/sign-in/email', { email, password: 'x' }, ip)
+    }
     for (let i = 0; i < 10; i++) expect((await attempt()).status).toBe(401)
     expect((await attempt()).status).toBe(429)
+    // Every server instance reads the same counters.
+    await testDb.delete(rateLimitBuckets)
+    expect((await attempt()).status).toBe(401)
   })
 })

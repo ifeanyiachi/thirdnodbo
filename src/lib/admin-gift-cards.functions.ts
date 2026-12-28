@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
-import { requireAdmin } from './auth.functions'
+import { requireAdmin } from './admin-session'
 import { db } from './db'
 import {
   giftCardProviders,
@@ -94,7 +94,7 @@ export const upsertAdminProvider = createServerFn({ method: 'POST' })
     }) => input,
   )
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('admin')
+    const { userId } = await requireAdmin('admin', { recentCode: true })
 
     const base = {
       name: data.name,
