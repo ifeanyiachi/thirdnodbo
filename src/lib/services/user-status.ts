@@ -2,7 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { logAdminAction } from '../admin-audit.functions'
 import { db } from '../db'
 import { sessions, users } from '../db/schema'
-import { outranks, type AdminRole } from '../roles'
+import { hasRoleAtLeast, outranks, type AdminRole } from '../roles'
 
 export type UserStatus = 'active' | 'suspended' | 'banned'
 
@@ -15,13 +15,17 @@ export async function setUserStatus(
   if (caller.userId === targetId) throw new Error('You cannot change your own status')
 
   const [target] = await db
-    .select({ adminRole: users.adminRole })
+    .select({ adminRole: users.adminRole, status: users.status })
     .from(users)
     .where(eq(users.id, targetId))
     .limit(1)
   if (!target) throw new Error('User not found')
   if (!outranks(caller.role, target.adminRole)) {
     throw new Error('Cannot modify a user with equal or higher admin role')
+  }
+  // Includes lifting a ban, or a support agent could undo an admin's decision.
+  if ((status === 'banned' || target.status === 'banned') && !hasRoleAtLeast(caller.role, 'admin')) {
+    throw new Error('Only an admin can ban a user or lift a ban')
   }
 
   const [updated] = await db
@@ -30,12 +34,13 @@ export async function setUserStatus(
     .where(
       and(
         eq(users.id, targetId),
-        // Refuse if the target was promoted since the check above.
+        // Refuse if the target was promoted or banned since the checks above.
         target.adminRole ? eq(users.adminRole, target.adminRole) : isNull(users.adminRole),
+        target.status ? eq(users.status, target.status) : isNull(users.status),
       ),
     )
     .returning({ id: users.id })
-  if (!updated) throw new Error("This user's role just changed. Please try again.")
+  if (!updated) throw new Error('This user was just changed by someone else. Please try again.')
 
   if (status !== 'active') {
     await db.delete(sessions).where(eq(sessions.userId, targetId))

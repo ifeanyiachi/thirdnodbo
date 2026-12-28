@@ -66,6 +66,24 @@ describe.each(cases)('$caller suspending $target', ({ caller, target, allowed })
   })
 })
 
+describe.each(['support_agent', 'admin'] as const)('%s and bans', (caller) => {
+  const allowed = caller === 'admin'
+  const refused = 'Only an admin can ban a user or lift a ban'
+
+  it.each([
+    ['active', 'banned'],
+    ['banned', 'active'],
+    ['banned', 'suspended'],
+  ] as const)('changing %s to %s', async (from, to) => {
+    const { targetId } = await setUp(caller, null)
+    await testDb.update(users).set({ status: from }).where(eq(users.id, targetId))
+    const attempt = updateUserStatus({ data: { userId: targetId, status: to } })
+    await (allowed ? attempt : expect(attempt).rejects.toThrow(refused))
+    const [user] = await testDb.select().from(users).where(eq(users.id, targetId))
+    expect(user.status).toBe(allowed ? to : from)
+  })
+})
+
 it('refuses to change your own status or a missing user', async () => {
   const { callerId } = await setUp('super_admin', null)
   await expect(updateUserStatus({ data: { userId: callerId, status: 'banned' } })).rejects.toThrow('your own status')

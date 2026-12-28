@@ -24,7 +24,7 @@ import {
 import { adminGrantCredit, getAdminUserWallet } from '@/lib/admin-store-credit.functions'
 import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
-import { outranks, type AdminRole } from '@/lib/roles'
+import { hasRoleAtLeast, outranks, type AdminRole } from '@/lib/roles'
 
 export const Route = createFileRoute('/_admin/users')({
   loader: () => getAdminUsers({ data: {} }),
@@ -315,7 +315,9 @@ function UserDetailPanel({
 }) {
   const { user, recentNods, flagCount } = detail
   const isSelf = caller.id === user.id
-  const canChangeStatus = !isSelf && outranks(caller.adminRole, user.adminRole)
+  const canBan = hasRoleAtLeast(caller.adminRole, 'admin')
+  const canChangeStatus =
+    !isSelf && outranks(caller.adminRole, user.adminRole) && (canBan || user.status !== 'banned')
   const canChangeRole = !isSelf && caller.adminRole === 'super_admin'
 
   return (
@@ -355,7 +357,7 @@ function UserDetailPanel({
                 >
                   <option value="active">Active</option>
                   <option value="suspended">Suspended</option>
-                  <option value="banned">Banned</option>
+                  <option value="banned" disabled={!canBan}>Banned</option>
                 </select>
               </label>
               <label className="text-xs text-muted-foreground">
