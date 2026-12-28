@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { eq, and, isNull, ilike, inArray, desc, asc, count, sql } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { requireAdmin } from './admin-session'
+import { checked, filter, offset, search } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import { withTransaction } from './db/transaction'
@@ -24,14 +25,7 @@ const productStatusValues = z.enum(
 const PAGE_SIZE = 25
 
 export const getAdminProducts = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      search?: string
-      status?: string
-      categoryId?: string
-      offset?: number
-    }) => input,
-  )
+  .validator(checked(z.object({ search, status: filter, categoryId: filter, offset })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 

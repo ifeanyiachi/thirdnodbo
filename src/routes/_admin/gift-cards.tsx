@@ -623,6 +623,8 @@ function CountryForm({
         },
       })
       await onSave()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the country')
     } finally {
       setSaving(false)
     }
@@ -1123,6 +1125,8 @@ function ProductForm({
         },
       })
       await onSave()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the product')
     } finally {
       setSaving(false)
     }

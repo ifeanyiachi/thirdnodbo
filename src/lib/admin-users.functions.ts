@@ -1,25 +1,20 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, isNull, isNotNull, type SQL } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { checked, filter, offset, search } from './input'
 import { changes, insertAdminLog } from './admin-log'
 import { withTransaction } from './db/transaction'
 import { db } from './db'
 import { users, nods, nodRecipients, flagReports } from './db/schema'
 import { getTwoFactorStatus } from './services/admin-two-factor'
-import { setUserStatus, type UserStatus } from './services/user-status'
+import { setUserStatus } from './services/user-status'
 import { escapeLike } from './utils'
 
 const PAGE_SIZE = 30
 
 export const getAdminUsers = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      search?: string
-      status?: string
-      role?: string
-      offset?: number
-    }) => input,
-  )
+  .validator(checked(z.object({ search, status: filter, role: filter, offset })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 
@@ -98,7 +93,7 @@ export const getAdminUsers = createServerFn({ method: 'GET' })
   })
 
 export const getAdminUser = createServerFn({ method: 'GET' })
-  .validator((input: string) => input)
+  .validator(checked(z.uuid()))
   .handler(async ({ data: userId }) => {
     await requireAdmin('support_agent')
 
@@ -151,9 +146,7 @@ export const getAdminUser = createServerFn({ method: 'GET' })
   })
 
 export const updateUserStatus = createServerFn({ method: 'POST' })
-  .validator(
-    (input: { userId: string; status: UserStatus }) => input,
-  )
+  .validator(checked(z.object({ userId: z.uuid(), status: z.enum(['active', 'suspended', 'banned']) })))
   .handler(async ({ data }) => {
     const caller = await requireAdmin('support_agent')
 
@@ -163,12 +156,7 @@ export const updateUserStatus = createServerFn({ method: 'POST' })
   })
 
 export const updateUserAdminRole = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      userId: string
-      adminRole: 'super_admin' | 'admin' | 'support_agent' | null
-    }) => input,
-  )
+  .validator(checked(z.object({ userId: z.uuid(), adminRole: z.enum(['super_admin', 'admin', 'support_agent']).nullable() })))
   .handler(async ({ data }) => {
     const caller = await requireAdmin('super_admin', { recentCode: true })
 

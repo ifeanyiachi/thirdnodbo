@@ -1,13 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
-import { Pool } from '@neondatabase/serverless'
-import { drizzle } from 'drizzle-orm/neon-serverless'
 import { eq, and, isNull, inArray, asc, desc, sql, gt, isNotNull, between } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { requireAdmin } from './admin-session'
+import { ADMIN_GRANT_LIMIT } from './constants'
 import { changes, insertAdminLog, logAdminAction } from './admin-log'
 import { db } from './db'
 import { withTransaction } from './db/transaction'
-import { env } from './env'
 import {
   products,
   productImages,
@@ -274,7 +272,8 @@ const updateSettingsSchema = z.object({
 export const updateStoreCreditSettings = createServerFn({ method: 'POST' })
   .validator((input: unknown) => updateSettingsSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId } = await requireAdmin('admin', { recentCode: true })
+    // The wallet limit is what caps every grant, so only a super admin may move it.
+    const { userId } = await requireAdmin(data.maxBalance !== undefined ? 'super_admin' : 'admin', { recentCode: true })
 
     const updates: { key: string; value: Record<string, string | number> }[] = []
     if (data.maxBalance !== undefined) {
@@ -313,215 +312,89 @@ const grantCreditSchema = z.object({
 export const adminGrantCredit = createServerFn({ method: 'POST' })
   .validator((input: unknown) => grantCreditSchema.parse(input))
   .handler(async ({ data }) => {
-    const { userId: adminId } = await requireAdmin('admin', { recentCode: true })
-    const pool = new Pool({ connectionString: env.DATABASE_URL })
-
-    try {
-      const transactionalDb = drizzle(pool)
-      return await transactionalDb.transaction(async (tx) => {
-        const [target] = await tx
-          .select({ id: users.id })
-          .from(users)
-          .where(and(eq(users.id, data.userId), isNull(users.deletedAt)))
-          .limit(1)
-        if (!target) throw new Error('User not found')
-
-        const [setting] = await tx
-          .select({ value: platformSettings.value })
-          .from(platformSettings)
-          .where(eq(platformSettings.key, 'store_credit_max_balance'))
-          .limit(1)
-        const maxBalance = (setting?.value as { amount?: number } | undefined)?.amount ?? 500_000
-
-        await tx.insert(storeCreditWallets)
-          .values({ userId: data.userId })
-          .onConflictDoNothing()
-
-        const [wallet] = await tx
-          .select({ id: storeCreditWallets.id, balance: storeCreditWallets.balance })
-          .from(storeCreditWallets)
-          .where(eq(storeCreditWallets.userId, data.userId))
-          .for('update')
-          .limit(1)
-        if (!wallet) throw new Error('Could not load the user wallet')
-
-        const [existing] = await tx
-          .select({ id: storeCreditTransactions.id })
-          .from(storeCreditTransactions)
-          .where(and(
-            eq(storeCreditTransactions.walletId, wallet.id),
-            eq(storeCreditTransactions.referenceType, 'admin_grant'),
-            eq(storeCreditTransactions.referenceId, data.requestId),
-            eq(storeCreditTransactions.type, 'admin_adjustment'),
-          ))
-          .limit(1)
-        if (existing) return { balance: wallet.balance, transactionId: existing.id }
-
-        const newBalance = creditCents(wallet.balance) + creditCents(data.amount)
-        if (newBalance > creditCents(String(maxBalance))) {
-          throw new Error(`Would exceed maximum wallet balance of ₦${maxBalance.toLocaleString()}`)
-        }
-
-        const balance = formatCreditCents(newBalance)
-        const amount = formatCreditCents(creditCents(data.amount))
-        const expiresAt = new Date()
-        expiresAt.setFullYear(expiresAt.getFullYear() + 1)
-
-        await tx.update(storeCreditWallets)
-          .set({ balance, updatedAt: new Date() })
-          .where(eq(storeCreditWallets.id, wallet.id))
-
-        const [transaction] = await tx.insert(storeCreditTransactions)
-          .values({
-            walletId: wallet.id,
-            type: 'admin_adjustment',
-            amount,
-            balanceAfter: balance,
-            referenceType: 'admin_grant',
-            referenceId: data.requestId,
-            description: data.reason,
-            expiresAt,
-          })
-          .returning({ id: storeCreditTransactions.id })
-
-        await insertAdminLog(tx, adminId, 'grant_store_credit', 'user', data.userId, {
-          amount,
-          reason: data.reason,
-          walletId: wallet.id,
-          transactionId: transaction!.id,
-        })
-
-        return { balance, transactionId: transaction!.id }
-      })
-    } finally {
-      await pool.end()
+    const { userId: adminId, role } = await requireAdmin('admin', { recentCode: true })
+    if (role !== 'super_admin') {
+      if (creditCents(data.amount) > creditCents(String(ADMIN_GRANT_LIMIT))) {
+        throw new Error(`Admins can give up to ₦${ADMIN_GRANT_LIMIT.toLocaleString()} at a time. Ask a super admin for more.`)
+      }
+      if (data.userId === adminId) throw new Error('You can’t give store credit to yourself')
     }
-  })
 
-const adjustCreditSchema = z.object({
-  userId: z.uuid(),
-  amount: z.number().refine((n) => n !== 0, 'Amount cannot be zero'),
-  reason: z.string().min(1).max(500),
-})
+    return withTransaction(async (tx) => {
+      const [target] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.id, data.userId), isNull(users.deletedAt)))
+        .limit(1)
+      if (!target) throw new Error('User not found')
 
-export const adminAdjustCredit = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => adjustCreditSchema.parse(input))
-  .handler(async ({ data }) => {
-    const { userId: adminId } = await requireAdmin('admin', { recentCode: true })
-
-    if (data.amount > 0) {
-      const maxBalanceRow = await db
+      const [setting] = await tx
         .select({ value: platformSettings.value })
         .from(platformSettings)
         .where(eq(platformSettings.key, 'store_credit_max_balance'))
         .limit(1)
-      const maxBalance =
-        (maxBalanceRow[0]?.value as { amount?: number })?.amount ?? 500_000
+      const maxBalance = (setting?.value as { amount?: number } | undefined)?.amount ?? 500_000
 
-      return await withTransaction(async (tx) => {
-        const [wallet] = await tx
-          .select()
-          .from(storeCreditWallets)
-          .where(eq(storeCreditWallets.userId, data.userId))
-          .for('update')
+      await tx.insert(storeCreditWallets)
+        .values({ userId: data.userId })
+        .onConflictDoNothing()
 
-        let walletId: string
-        let currentBalance: number
+      const [wallet] = await tx
+        .select({ id: storeCreditWallets.id, balance: storeCreditWallets.balance })
+        .from(storeCreditWallets)
+        .where(eq(storeCreditWallets.userId, data.userId))
+        .for('update')
+        .limit(1)
+      if (!wallet) throw new Error('Could not load the user wallet')
 
-        if (!wallet) {
-          const [created] = await tx
-            .insert(storeCreditWallets)
-            .values({ userId: data.userId })
-            .returning()
-          walletId = created!.id
-          currentBalance = 0
-        } else {
-          walletId = wallet.id
-          currentBalance = Number(wallet.balance)
-        }
+      const [existing] = await tx
+        .select({ id: storeCreditTransactions.id })
+        .from(storeCreditTransactions)
+        .where(and(
+          eq(storeCreditTransactions.walletId, wallet.id),
+          eq(storeCreditTransactions.referenceType, 'admin_grant'),
+          eq(storeCreditTransactions.referenceId, data.requestId),
+          eq(storeCreditTransactions.type, 'admin_adjustment'),
+        ))
+        .limit(1)
+      if (existing) return { balance: wallet.balance, transactionId: existing.id }
 
-        const newBalance = currentBalance + data.amount
-        if (newBalance > maxBalance) {
-          throw new Error(
-            `Would exceed maximum wallet balance of ₦${maxBalance.toLocaleString()}`,
-          )
-        }
+      const newBalance = creditCents(wallet.balance) + creditCents(data.amount)
+      if (newBalance > creditCents(String(maxBalance))) {
+        throw new Error(`Would exceed maximum wallet balance of ₦${maxBalance.toLocaleString()}`)
+      }
 
-        await tx
-          .update(storeCreditWallets)
-          .set({ balance: String(newBalance), updatedAt: new Date() })
-          .where(eq(storeCreditWallets.id, walletId))
+      const balance = formatCreditCents(newBalance)
+      const amount = formatCreditCents(creditCents(data.amount))
+      const expiresAt = new Date()
+      expiresAt.setFullYear(expiresAt.getFullYear() + 1)
 
-        const expiresAt = new Date()
-        expiresAt.setFullYear(expiresAt.getFullYear() + 1)
+      await tx.update(storeCreditWallets)
+        .set({ balance, updatedAt: new Date() })
+        .where(eq(storeCreditWallets.id, wallet.id))
 
-        await tx.insert(storeCreditTransactions).values({
-          walletId,
+      const [transaction] = await tx.insert(storeCreditTransactions)
+        .values({
+          walletId: wallet.id,
           type: 'admin_adjustment',
-          amount: String(data.amount),
-          balanceAfter: String(newBalance),
-          referenceType: 'admin',
-          // One per adjustment: references are unique. The audit log says which admin.
-          referenceId: crypto.randomUUID(),
+          amount,
+          balanceAfter: balance,
+          referenceType: 'admin_grant',
+          referenceId: data.requestId,
           description: data.reason,
           expiresAt,
         })
+        .returning({ id: storeCreditTransactions.id })
 
-        await logAdminAction(
-          adminId,
-          'adjust_credit_grant',
-          'wallet',
-          walletId,
-        )
-
-        return { balance: newBalance }
+      await insertAdminLog(tx, adminId, 'grant_store_credit', 'user', data.userId, {
+        amount,
+        reason: data.reason,
+        walletId: wallet.id,
+        transactionId: transaction!.id,
       })
-    } else {
-      return await withTransaction(async (tx) => {
-        const [wallet] = await tx
-          .select()
-          .from(storeCreditWallets)
-          .where(eq(storeCreditWallets.userId, data.userId))
-          .for('update')
 
-        if (!wallet) throw new Error('User has no wallet')
-
-        const currentBalance = Number(wallet.balance)
-        const debitAmount = Math.abs(data.amount)
-        if (currentBalance < debitAmount) {
-          throw new Error(
-            `Insufficient balance. Available: ₦${currentBalance.toLocaleString()}`,
-          )
-        }
-
-        const newBalance = currentBalance - debitAmount
-
-        await tx
-          .update(storeCreditWallets)
-          .set({ balance: String(newBalance), updatedAt: new Date() })
-          .where(eq(storeCreditWallets.id, wallet.id))
-
-        await tx.insert(storeCreditTransactions).values({
-          walletId: wallet.id,
-          type: 'admin_adjustment',
-          amount: String(data.amount),
-          balanceAfter: String(newBalance),
-          referenceType: 'admin',
-          // One per adjustment: references are unique. The audit log says which admin.
-          referenceId: crypto.randomUUID(),
-          description: data.reason,
-        })
-
-        await logAdminAction(
-          adminId,
-          'adjust_credit_debit',
-          'wallet',
-          wallet.id,
-        )
-
-        return { balance: newBalance }
-      })
-    }
+      return { balance, transactionId: transaction!.id }
+    })
   })
 
 export const getAdminUserWallet = createServerFn({ method: 'GET' })

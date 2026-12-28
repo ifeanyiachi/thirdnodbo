@@ -21,6 +21,7 @@ import {
   updateUserStatus,
   updateUserAdminRole,
 } from '@/lib/admin-users.functions'
+import { ADMIN_GRANT_LIMIT } from '@/lib/constants'
 import { resetAuthenticator } from '@/lib/admin-two-factor.functions'
 import { adminGrantCredit, getAdminUserWallet } from '@/lib/admin-store-credit.functions'
 import { Route as AdminRoute } from '@/routes/_admin'
@@ -442,7 +443,8 @@ function UserDetailPanel({
       <StoreCreditPanel
         userId={user.id}
         userLabel={`${user.displayName || user.name} (${user.email})`}
-        canGrant={canGrantCredit && !user.deletedAt}
+        canGrant={canGrantCredit && !user.deletedAt && (!isSelf || caller.adminRole === 'super_admin')}
+        limit={caller.adminRole === 'super_admin' ? null : ADMIN_GRANT_LIMIT}
       />
     </div>
   )
@@ -452,10 +454,12 @@ function StoreCreditPanel({
   userId,
   userLabel,
   canGrant,
+  limit,
 }: {
   userId: string
   userLabel: string
   canGrant: boolean
+  limit: number | null
 }) {
   const [balance, setBalance] = useState<string | null>(null)
   const [amount, setAmount] = useState('')
@@ -524,6 +528,7 @@ function StoreCreditPanel({
               <input
                 type="number"
                 min="0.01"
+                max={limit ?? undefined}
                 step="0.01"
                 required
                 value={amount}
@@ -531,6 +536,7 @@ function StoreCreditPanel({
                 placeholder="0.00"
                 className="mt-1 block h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
               />
+              {limit !== null && <span className="mt-1 block font-normal">Up to {formatPrice(String(limit), 'NGN')} at a time</span>}
             </label>
             <label className="text-xs font-medium text-muted-foreground">
               Reason

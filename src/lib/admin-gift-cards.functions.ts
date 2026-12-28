@@ -1,6 +1,8 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { byId, checked, countryCode, currencyCode, filter, optionalMoney, optionalText, page, search, text } from './input'
 import { db } from './db'
 import {
   giftCardProviders,
@@ -46,7 +48,7 @@ export const getAdminProviders = createServerFn({ method: 'GET' }).handler(
 )
 
 export const getAdminProviderDetail = createServerFn({ method: 'GET' })
-  .validator((input: { providerId: string }) => input)
+  .validator(checked(z.object({ providerId: z.uuid() })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -83,16 +85,14 @@ export const getAdminProviderDetail = createServerFn({ method: 'GET' })
   })
 
 export const upsertAdminProvider = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      id?: string
-      name: string
-      apiBaseUrl?: string
-      apiKey?: string
-      status?: string
-      notes?: string
-    }) => input,
-  )
+  .validator(checked(z.object({
+      id: z.uuid().optional(),
+      name: text(255),
+      apiBaseUrl: z.union([z.url({ protocol: /^https$/ }), z.literal('')]).optional(),
+      apiKey: optionalText(500),
+      status: optionalText(20),
+      notes: optionalText(5000),
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin', { recentCode: true })
 
@@ -123,7 +123,7 @@ export const upsertAdminProvider = createServerFn({ method: 'POST' })
   })
 
 export const deleteAdminProvider = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => input)
+  .validator(checked(byId))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -149,15 +149,13 @@ export const deleteAdminProvider = createServerFn({ method: 'POST' })
 // ── Provider Countries ──
 
 export const upsertProviderCountry = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      id?: string
-      providerId: string
-      countryCode: string
-      currencyCode: string
-      isActive?: boolean
-    }) => input,
-  )
+  .validator(checked(z.object({
+      id: z.uuid().optional(),
+      providerId: z.uuid(),
+      countryCode,
+      currencyCode,
+      isActive: z.boolean().optional(),
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -189,7 +187,7 @@ export const upsertProviderCountry = createServerFn({ method: 'POST' })
   })
 
 export const deleteProviderCountry = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => input)
+  .validator(checked(byId))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -204,14 +202,7 @@ export const deleteProviderCountry = createServerFn({ method: 'POST' })
 // ── Products ──
 
 export const getAdminGiftCardProducts = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      page?: number
-      search?: string
-      providerId?: string
-      visibility?: string
-    }) => input,
-  )
+  .validator(checked(z.object({ page, search, providerId: filter, visibility: filter })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -291,27 +282,25 @@ export const getAdminGiftCardProducts = createServerFn({ method: 'GET' })
   })
 
 export const upsertAdminGiftCardProduct = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      id?: string
-      providerId: string
-      externalProductId: string
-      name: string
-      displayName?: string
-      description?: string
-      displayDescription?: string
-      imageUrl?: string
-      category?: string
-      countryCode: string
-      currencyCode: string
-      minValue?: string
-      maxValue?: string
-      fixedValues?: number[]
-      isVisible?: boolean
-      isFeatured?: boolean
-      displayOrder?: number
-    }) => input,
-  )
+  .validator(checked(z.object({
+      id: z.uuid().optional(),
+      providerId: z.uuid(),
+      externalProductId: text(255),
+      name: text(255),
+      displayName: optionalText(255),
+      description: optionalText(5000),
+      displayDescription: optionalText(5000),
+      imageUrl: optionalText(500),
+      category: optionalText(100),
+      countryCode,
+      currencyCode,
+      minValue: optionalMoney,
+      maxValue: optionalMoney,
+      fixedValues: z.array(z.number().positive().max(99_999_999)).max(100).optional(),
+      isVisible: z.boolean().optional(),
+      isFeatured: z.boolean().optional(),
+      displayOrder: z.number().int().min(0).max(1_000_000).optional(),
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -358,7 +347,7 @@ export const upsertAdminGiftCardProduct = createServerFn({ method: 'POST' })
   })
 
 export const deleteAdminGiftCardProduct = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => input)
+  .validator(checked(byId))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -384,7 +373,7 @@ export const deleteAdminGiftCardProduct = createServerFn({ method: 'POST' })
 export const toggleGiftCardProductVisibility = createServerFn({
   method: 'POST',
 })
-  .validator((input: { id: string; isVisible: boolean }) => input)
+  .validator(checked(byId.extend({ isVisible: z.boolean() })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -400,7 +389,7 @@ export const toggleGiftCardProductVisibility = createServerFn({
 export const toggleGiftCardProductFeatured = createServerFn({
   method: 'POST',
 })
-  .validator((input: { id: string; isFeatured: boolean }) => input)
+  .validator(checked(byId.extend({ isFeatured: z.boolean() })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -416,14 +405,7 @@ export const toggleGiftCardProductFeatured = createServerFn({
 // ── Transactions ──
 
 export const getAdminGiftCardTransactions = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      page?: number
-      status?: string
-      providerId?: string
-      search?: string
-    }) => input,
-  )
+  .validator(checked(z.object({ page, status: filter, providerId: filter, search })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 

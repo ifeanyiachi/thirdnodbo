@@ -27,7 +27,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
-import { RequireRole } from '@/components/admin/require-role'
+import { RequireRole, useHasRole } from '@/components/admin/require-role'
 import { withCode } from '@/components/admin/confirm-code'
 
 export const Route = createFileRoute('/_admin/store-credit')({
@@ -651,6 +651,7 @@ function SettingsTab({
   const [isPending, setIsPending] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const canChangeLimit = useHasRole('super_admin')
   const [maxBalance, setMaxBalance] = useState(String(settings.maxBalance))
   const [expiryDays, setExpiryDays] = useState(String(settings.expiryDays))
 
@@ -662,7 +663,7 @@ function SettingsTab({
     try {
       await withCode(() => updateStoreCreditSettings({
         data: {
-          maxBalance: Number(maxBalance),
+          ...(canChangeLimit ? { maxBalance: Number(maxBalance) } : {}),
           expiryDays: Number(expiryDays),
         },
       }))
@@ -706,6 +707,8 @@ function SettingsTab({
           <input
             type="number"
             value={maxBalance}
+            readOnly={!canChangeLimit}
+            title={canChangeLimit ? undefined : 'Only a super admin can change this'}
             onChange={(e) => setMaxBalance(e.target.value)}
             required
             min="0"

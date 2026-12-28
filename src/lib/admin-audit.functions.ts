@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm'
 import { logAdminAction } from './admin-log'
 import { requireAdmin } from './admin-session'
+import { byId, checked, filter, offset, optionalDate, search } from './input'
 import { db } from './db'
 import { adminActionLogs, adminInternalNotes, users } from './db/schema'
 import { hasRoleAtLeast, type AdminRole } from './roles'
@@ -21,17 +22,15 @@ import { escapeLike } from './utils'
 const PAGE_SIZE = 50
 
 export const getAdminAuditLogs = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      search?: string
-      action?: string
-      targetType?: string
-      adminId?: string
-      dateFrom?: string
-      dateTo?: string
-      offset?: number
-    }) => input,
-  )
+  .validator(checked(z.object({
+      search,
+      action: filter,
+      targetType: filter,
+      adminId: filter,
+      dateFrom: optionalDate,
+      dateTo: optionalDate,
+      offset,
+    })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 
@@ -140,13 +139,7 @@ export const getAuditFilterOptions = createServerFn({ method: 'GET' })
   })
 
 export const getAdminInternalNotes = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      search?: string
-      targetType?: string
-      offset?: number
-    }) => input,
-  )
+  .validator(checked(z.object({ search, targetType: filter, offset })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 
@@ -256,7 +249,7 @@ export const upsertAdminInternalNote = createServerFn({ method: 'POST' })
   })
 
 export const deleteAdminInternalNote = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => input)
+  .validator(checked(byId))
   .handler(async ({ data }) => {
     const caller = await requireAdmin('support_agent')
     const note = await getNoteToChange(caller, data.id)

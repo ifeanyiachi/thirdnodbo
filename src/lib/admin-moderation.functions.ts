@@ -1,15 +1,15 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, count, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { checked, filter, offset, optionalText } from './input'
 import { logAdminAction } from './admin-log'
 import { db } from './db'
 import { setUserStatus } from './services/user-status'
 import { nods, nodRecipients, flagReports } from './db/schema'
 
 export const getFlaggedNods = createServerFn({ method: 'GET' })
-  .validator(
-    (input: { status?: string; offset?: number }) => input,
-  )
+  .validator(checked(z.object({ status: filter, offset })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 
@@ -68,13 +68,11 @@ export const getFlaggedNods = createServerFn({ method: 'GET' })
   })
 
 export const reviewFlagReport = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      flagId: string
-      action: 'dismiss' | 'hide' | 'delete' | 'warn_sender' | 'suspend_sender'
-      actionNote?: string
-    }) => input,
-  )
+  .validator(checked(z.object({
+      flagId: z.uuid(),
+      action: z.enum(['dismiss', 'hide', 'delete', 'warn_sender', 'suspend_sender']),
+      actionNote: optionalText(1000),
+    })))
   .handler(async ({ data }) => {
     const caller = await requireAdmin('support_agent')
 

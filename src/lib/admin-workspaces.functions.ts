@@ -1,7 +1,9 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, type SQL } from 'drizzle-orm'
 import { changes, logAdminAction } from './admin-log'
 import { requireAdmin } from './admin-session'
+import { checked, filter, offset, search } from './input'
 import { db } from './db'
 import {
   workspaces,
@@ -23,14 +25,7 @@ import { escapeLike, isEnumValue } from './utils'
 const PAGE_SIZE = 25
 
 export const getAdminWorkspaces = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      search?: string
-      plan?: string
-      status?: string
-      offset?: number
-    }) => input,
-  )
+  .validator(checked(z.object({ search, plan: filter, status: filter, offset })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 
@@ -113,7 +108,7 @@ export const getAdminWorkspaces = createServerFn({ method: 'GET' })
   })
 
 export const getAdminWorkspaceDetail = createServerFn({ method: 'GET' })
-  .validator((input: { workspaceId: string }) => input)
+  .validator(checked(z.object({ workspaceId: z.uuid() })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -375,14 +370,12 @@ export const getAdminWorkspaceDetail = createServerFn({ method: 'GET' })
   })
 
 export const updateWorkspaceSubscription = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      workspaceId: string
-      subscriptionPlan?: 'free' | 'basic' | 'premium'
-      subscriptionStatus?: 'active' | 'inactive' | 'past_due' | 'cancelled'
-      maxSeats?: number | null
-    }) => input,
-  )
+  .validator(checked(z.object({
+      workspaceId: z.uuid(),
+      subscriptionPlan: z.enum(['free', 'basic', 'premium']).optional(),
+      subscriptionStatus: z.enum(['active', 'inactive', 'past_due', 'cancelled']).optional(),
+      maxSeats: z.number().int().min(0).max(1_000_000).nullish(),
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
