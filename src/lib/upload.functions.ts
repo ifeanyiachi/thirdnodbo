@@ -35,7 +35,10 @@ function releaseUploadSlot() {
 const ALLOWED_FOLDERS = ['products', 'categories', 'swatches', 'fonts', 'textures', 'backgrounds'] as const
 
 export const uploadImage = createServerFn({ method: 'POST' })
-  .inputValidator((formData: FormData) => formData)
+  .validator((formData: FormData) => {
+    if (!(formData instanceof FormData)) throw new Error('Choose a file to upload')
+    return formData
+  })
   .handler(async ({ data: formData }) => {
     await requireAdmin('admin')
 

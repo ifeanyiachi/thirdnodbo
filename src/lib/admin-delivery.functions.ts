@@ -1,6 +1,8 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
-import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
+import { eq, desc, count, and, or, ilike, sql, isNull } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { byId, checked, filter, optionalDate, optionalText, page, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import {
@@ -21,9 +23,7 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 }
 
 export const getAdminDeliveries = createServerFn({ method: 'GET' })
-  .validator(
-    (input: { page?: number; status?: string; search?: string }) => input,
-  )
+  .validator(checked(z.object({ page, status: filter, search })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -88,7 +88,7 @@ export const getAdminDeliveries = createServerFn({ method: 'GET' })
   })
 
 export const getAdminDeliveryDetail = createServerFn({ method: 'GET' })
-  .validator((input: { deliveryId: string }) => input)
+  .validator(checked(z.object({ deliveryId: z.uuid() })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -148,9 +148,7 @@ export const getAdminDeliveryDetail = createServerFn({ method: 'GET' })
   })
 
 export const updateDeliveryStatus = createServerFn({ method: 'POST' })
-  .validator(
-    (input: { deliveryId: string; status: string; note?: string }) => input,
-  )
+  .validator(checked(z.object({ deliveryId: z.uuid(), status: text(50), note: optionalText(1000) })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -181,10 +179,18 @@ export const updateDeliveryStatus = createServerFn({ method: 'POST' })
       updates.actualDeliveryDate = new Date()
     }
 
-    await db
+    // Only if nobody changed it since the check above.
+    const [updated] = await db
       .update(physicalDeliveryOrders)
       .set(updates)
-      .where(eq(physicalDeliveryOrders.id, data.deliveryId))
+      .where(
+        and(
+          eq(physicalDeliveryOrders.id, data.deliveryId),
+          current.status ? eq(physicalDeliveryOrders.status, current.status) : isNull(physicalDeliveryOrders.status),
+        ),
+      )
+      .returning({ id: physicalDeliveryOrders.id })
+    if (!updated) throw new Error('Someone else just changed this. Reload it and try again.')
 
     await db.insert(deliveryStatusHistory).values({
       physicalDeliveryOrderId: data.deliveryId,
@@ -199,15 +205,13 @@ export const updateDeliveryStatus = createServerFn({ method: 'POST' })
   })
 
 export const updateDeliveryDetails = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      deliveryId: string
-      trackingNumber?: string
-      deliveryPartnerId?: string | null
-      adminNotes?: string
-      estimatedDeliveryDate?: string | null
-    }) => input,
-  )
+  .validator(checked(z.object({
+      deliveryId: z.uuid(),
+      trackingNumber: optionalText(255),
+      deliveryPartnerId: z.union([z.uuid(), z.literal('')]).nullish(),
+      adminNotes: optionalText(5000),
+      estimatedDeliveryDate: optionalDate,
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -261,15 +265,13 @@ export const getDeliveryPartners = createServerFn({ method: 'GET' }).handler(
 )
 
 export const upsertDeliveryPartner = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      id?: string
-      name: string
-      contactEmail?: string
-      contactPhone?: string
-      isActive?: boolean
-    }) => input,
-  )
+  .validator(checked(z.object({
+      id: z.uuid().optional(),
+      name: text(255),
+      contactEmail: optionalText(255),
+      contactPhone: optionalText(50),
+      isActive: z.boolean().optional(),
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -306,7 +308,7 @@ export const upsertDeliveryPartner = createServerFn({ method: 'POST' })
   })
 
 export const deleteDeliveryPartner = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => input)
+  .validator(checked(byId))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 

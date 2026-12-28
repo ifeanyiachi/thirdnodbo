@@ -36,12 +36,13 @@ const LOWEST_ROLE: Record<AdminRole, string[]> = {
     'upsertAdminGiftCardProduct', 'deleteAdminGiftCardProduct',
     'toggleGiftCardProductFeatured', 'toggleGiftCardProductVisibility',
     'setAiGiftSuggestionsEnabled', 'upsertGiftSuggestionRule', 'setGiftSuggestionRuleActive', 'deleteGiftSuggestionRule',
-    'updateOrderStatus', 'updateOrderItemFulfillment', 'initiateRefund',
+    'updateOrderStatus', 'updateOrderItemFulfillment', 'initiateRefund', 'cancelOrder',
     'upsertAdminProduct', 'deleteAdminProduct', 'bulkDeleteAdminProducts', 'upsertAdminVariant', 'deleteAdminVariant',
     'addAdminProductImage', 'updateAdminProductImage', 'deleteAdminProductImage',
     'saveDeliveryPrices', 'removeDeliveryPrices', 'saveNodCopyPrices',
     'createStoreCreditProduct', 'updateStoreCreditProduct', 'deleteStoreCreditProduct',
-    'updateStoreCreditSettings', 'adminGrantCredit', 'adminAdjustCredit',
+    // Also needs super_admin to change the wallet limit: see admin-store-credit.test.ts
+    'updateStoreCreditSettings', 'adminGrantCredit',
     'upsertAdminVendor', 'deleteAdminVendor', 'transferProducts',
     'updateWorkspaceSubscription',
   ],
@@ -71,7 +72,7 @@ const LOWEST_ROLE: Record<AdminRole, string[]> = {
   ],
 }
 
-type ServerFn = { method: string; rawHandler: (data: unknown) => Promise<unknown> }
+type ServerFn = { method: string; validate: ((data: unknown) => unknown) | null; rawHandler: (data: unknown) => Promise<unknown> }
 
 const modules = import.meta.glob<Record<string, unknown>>('./*.functions.ts', { eager: true })
 const sources = import.meta.glob<string>('../**/*.{ts,tsx}', { eager: true, query: '?raw', import: 'default' })
@@ -92,7 +93,7 @@ let passwordOnly: Headers
 
 // Money, roles and secrets. These need a code from the last 10 minutes.
 const NEEDS_RECENT_CODE = [
-  'initiateRefund', 'adminGrantCredit', 'adminAdjustCredit', 'updateStoreCreditSettings', 'upsertAdminProvider',
+  'initiateRefund', 'cancelOrder', 'adminGrantCredit', 'updateStoreCreditSettings', 'upsertAdminProvider',
   'updateUserAdminRole', 'resetAuthenticator', 'saveSmtpConfig', 'deleteSmtpConfig', 'saveCronConnection',
   'deleteCronConnection', 'turnOffAuthenticator',
 ]
@@ -137,6 +138,20 @@ describe('server functions', () => {
       .reduce((total, [, source]) => total + (source.match(/createServerFn\(/g)?.length ?? 0), 0)
     expect(serverFns.size).toBe(inSource)
     expect([...guarded.map((g) => g.name), ...PUBLIC, ...AFTER_PASSWORD].sort()).toEqual([...serverFns.keys()].sort())
+  })
+
+  it('check their input', () => {
+    const junk = { junk: true }
+    const unchecked = [...serverFns].filter(([, { validate }]) => {
+      if (!validate) return false
+      try {
+        // A real check either refuses this or drops the unknown field.
+        return JSON.stringify(validate(junk)).includes('junk')
+      } catch {
+        return false
+      }
+    })
+    expect(unchecked.map(([name]) => name)).toEqual([])
   })
 
   // GET input goes in the address, which gets logged, and GET is meant to change nothing.

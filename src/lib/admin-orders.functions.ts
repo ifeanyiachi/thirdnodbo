@@ -1,8 +1,11 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
-import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
+import { eq, desc, count, and, or, ilike, isNull, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { checked, filter, optionalText, page, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
+import { postToMainApp } from './main-app'
 import {
   orders,
   orderItems,
@@ -13,7 +16,6 @@ import {
   giftCardProducts,
 } from './db/schema'
 import { escapeLike, isEnumValue } from './utils'
-import { env } from './env'
 
 function getRefundVisibility(value: unknown) {
   const record = value && typeof value === 'object' && !Array.isArray(value)
@@ -29,20 +31,28 @@ function getRefundVisibility(value: unknown) {
   }
 }
 
+/** Cancelling isn't here: it also has to deal with the money and stock. See cancelOrder. */
 const VALID_TRANSITIONS: Record<string, string[]> = {
-  pending: ['confirmed', 'cancelled'],
-  confirmed: ['processing', 'cancelled'],
-  processing: ['shipped', 'cancelled'],
+  pending: ['confirmed'],
+  confirmed: ['processing'],
+  processing: ['shipped'],
   shipped: ['delivered'],
   delivered: [],
   cancelled: [],
   refunded: [],
 }
 
+const CANCELLABLE = ['pending', 'confirmed', 'processing']
+
+/** Whether the order's money is in. Goods don't move until it is. */
+const isPaid = (order: { paymentStatus: string | null }) =>
+  order.paymentStatus === 'completed' || order.paymentStatus === 'partially_refunded'
+
+const NOT_PAID = 'This order hasn’t been paid for yet'
+const CHANGED = 'Someone else just changed this. Reload it and try again.'
+
 export const getAdminOrders = createServerFn({ method: 'GET' })
-  .validator(
-    (input: { page?: number; status?: string; search?: string }) => input,
-  )
+  .validator(checked(z.object({ page, status: filter, search })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -107,7 +117,7 @@ export const getAdminOrders = createServerFn({ method: 'GET' })
   })
 
 export const getAdminOrderDetail = createServerFn({ method: 'GET' })
-  .validator((input: { orderId: string }) => input)
+  .validator(checked(z.object({ orderId: z.uuid() })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -192,7 +202,13 @@ export const getAdminOrderDetail = createServerFn({ method: 'GET' })
       .where(eq(payments.orderId, data.orderId))
       .orderBy(desc(payments.createdAt))
 
-    const allowedTransitions = VALID_TRANSITIONS[order.status ?? 'pending'] ?? []
+    const paid = isPaid(order)
+    const allowedTransitions = (VALID_TRANSITIONS[order.status ?? 'pending'] ?? []).filter(
+      (status) => paid || status === 'confirmed',
+    )
+    const canCancel =
+      CANCELLABLE.includes(order.status ?? 'pending') &&
+      !items.some((item) => item.fulfillmentStatus === 'shipped' || item.fulfillmentStatus === 'delivered')
 
     return {
       order,
@@ -206,18 +222,18 @@ export const getAdminOrderDetail = createServerFn({ method: 'GET' })
         ).toFixed(2),
       })),
       allowedTransitions,
+      canCancel,
+      isPaid: paid,
     }
   })
 
 export const updateOrderStatus = createServerFn({ method: 'POST' })
-  .validator(
-    (input: { orderId: string; status: string }) => input,
-  )
+  .validator(checked(z.object({ orderId: z.uuid(), status: text(50) })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
     const [current] = await db
-      .select({ status: orders.status })
+      .select({ status: orders.status, paymentStatus: orders.paymentStatus })
       .from(orders)
       .where(eq(orders.id, data.orderId))
       .limit(1)
@@ -234,11 +250,21 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
         `Cannot transition from ${current.status} to ${data.status}`,
       )
     }
+    if (data.status !== 'confirmed' && !isPaid(current)) throw new Error(NOT_PAID)
 
-    await db
+    // Only if nothing changed since the checks above: another admin, or a payment, may have.
+    const [updated] = await db
       .update(orders)
       .set({ status: data.status, updatedAt: new Date() })
-      .where(eq(orders.id, data.orderId))
+      .where(
+        and(
+          eq(orders.id, data.orderId),
+          current.status ? eq(orders.status, current.status) : isNull(orders.status),
+          current.paymentStatus ? eq(orders.paymentStatus, current.paymentStatus) : isNull(orders.paymentStatus),
+        ),
+      )
+      .returning({ id: orders.id })
+    if (!updated) throw new Error(CHANGED)
 
     await logAdminAction(userId, 'update_order_status', 'order', data.orderId, changes(current, { status: data.status }))
 
@@ -246,14 +272,12 @@ export const updateOrderStatus = createServerFn({ method: 'POST' })
   })
 
 export const updateOrderItemFulfillment = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      itemId: string
-      fulfillmentStatus: string
-      trackingNumber?: string
-      carrier?: string
-    }) => input,
-  )
+  .validator(checked(z.object({
+      itemId: z.uuid(),
+      fulfillmentStatus: text(50),
+      trackingNumber: optionalText(255),
+      carrier: optionalText(100),
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -279,11 +303,32 @@ export const updateOrderItemFulfillment = createServerFn({ method: 'POST' })
       updates.deliveredAt = new Date()
     }
 
-    const [before] = await db.select().from(orderItems).where(eq(orderItems.id, data.itemId)).limit(1)
-    await db
+    const [row] = await db
+      .select({ item: orderItems, orderStatus: orders.status, paymentStatus: orders.paymentStatus })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(eq(orderItems.id, data.itemId))
+      .limit(1)
+    if (!row) throw new Error('Item not found')
+    if (row.orderStatus === 'cancelled' || row.orderStatus === 'refunded') {
+      throw new Error(`This order is ${row.orderStatus}`)
+    }
+    if (!isPaid(row)) throw new Error(NOT_PAID)
+    const before = row.item
+
+    const [updated] = await db
       .update(orderItems)
       .set(updates)
-      .where(eq(orderItems.id, data.itemId))
+      .where(
+        and(
+          eq(orderItems.id, data.itemId),
+          before.fulfillmentStatus
+            ? eq(orderItems.fulfillmentStatus, before.fulfillmentStatus)
+            : isNull(orderItems.fulfillmentStatus),
+        ),
+      )
+      .returning({ id: orderItems.id })
+    if (!updated) throw new Error(CHANGED)
 
     await logAdminAction(userId, 'update_fulfillment', 'order_item', data.itemId, changes(before, updates))
 
@@ -291,41 +336,22 @@ export const updateOrderItemFulfillment = createServerFn({ method: 'POST' })
   })
 
 export const initiateRefund = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      orderId: string
-      paymentId: string
-      amount: string
-      reason: string
-      type: 'full' | 'partial'
-    }) => input,
-  )
+  .validator(checked(z.object({
+      orderId: z.uuid(),
+      paymentId: z.uuid(),
+      amount: z.string().trim().regex(/^\d{1,8}(\.\d{1,2})?$/, 'Enter a valid amount'),
+      reason: text(500),
+      type: z.enum(['full', 'partial']),
+    })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin', { recentCode: true })
 
-    if (!env.THIRDNOD_PAYMENT_API_SECRET) {
-      throw new Error('Payment service boundary is not configured')
-    }
-
-    const response = await fetch(`${env.THIRDNOD_URL.replace(/\/$/, '')}/api/admin/payments/refund`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-thirdnod-admin-secret': env.THIRDNOD_PAYMENT_API_SECRET,
-        'x-thirdnod-admin-user-id': userId,
-      },
-      body: JSON.stringify({
-        orderId: data.orderId,
-        paymentId: data.paymentId,
-        amount: data.amount,
-        reason: data.reason,
-      }),
+    const payload = await postToMainApp('/api/admin/payments/refund', userId, {
+      orderId: data.orderId,
+      paymentId: data.paymentId,
+      amount: data.amount,
+      reason: data.reason,
     })
-
-    const payload = await response.json() as Record<string, unknown>
-    if (!response.ok) {
-      throw new Error(typeof payload.error === 'string' ? payload.error : 'Refund request failed')
-    }
 
     await logAdminAction(userId, 'initiate_refund', 'order', data.orderId, {
       paymentId: data.paymentId,
@@ -339,10 +365,26 @@ export const initiateRefund = createServerFn({ method: 'POST' })
     return { success: true, ...payload }
   })
 
+/**
+ * Cancels an order that hasn't shipped. The main app gives back the stock, discount and wallet
+ * credit, and refunds the payment if asked. A paid order is refused without a choice.
+ */
+export const cancelOrder = createServerFn({ method: 'POST' })
+  .validator(checked(z.object({ orderId: z.uuid(), refund: z.enum(['full', 'none']).optional(), reason: text(500) })))
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin', { recentCode: true })
+    const result = await postToMainApp('/api/admin/orders/cancel', userId, data)
+    await logAdminAction(userId, 'cancel_order', 'order', data.orderId, {
+      reason: data.reason,
+      refundAsked: data.refund ?? 'not paid',
+      refund: result.refund,
+      status: result.status,
+    })
+    return { refund: String(result.refund) }
+  })
+
 export const updateOrderNotes = createServerFn({ method: 'POST' })
-  .validator(
-    (input: { orderId: string; notes: string }) => input,
-  )
+  .validator(checked(z.object({ orderId: z.uuid(), notes: z.string().max(10_000) })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('support_agent')
 

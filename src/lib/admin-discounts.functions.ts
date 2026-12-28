@@ -1,3 +1,4 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import {
   eq,
@@ -10,6 +11,7 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { byId, checked, filter, offset, optionalDate, optionalMoney, optionalText, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import { discountCodes, discountUsage, users, orders } from './db/schema'
@@ -18,14 +20,7 @@ import { escapeLike, isEnumValue } from './utils'
 const PAGE_SIZE = 25
 
 export const getAdminDiscounts = createServerFn({ method: 'GET' })
-  .validator(
-    (input: {
-      search?: string
-      status?: string
-      type?: string
-      offset?: number
-    }) => input,
-  )
+  .validator(checked(z.object({ search, status: filter, type: filter, offset })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 
@@ -97,7 +92,7 @@ export const getAdminDiscounts = createServerFn({ method: 'GET' })
   })
 
 export const getAdminDiscountDetail = createServerFn({ method: 'GET' })
-  .validator((input: { discountId: string }) => input)
+  .validator(checked(z.object({ discountId: z.uuid() })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -129,23 +124,29 @@ export const getAdminDiscountDetail = createServerFn({ method: 'GET' })
     return { discount, usage }
   })
 
+const discountSchema = z
+  .object({
+    id: z.uuid().optional(),
+    code: text(50),
+    description: optionalText(500),
+    discountType: z.enum(['percentage', 'fixed_amount']),
+    discountValue: z.string().trim().regex(/^\d{1,8}(\.\d{1,2})?$/, 'Enter a valid amount'),
+    minOrderAmount: optionalMoney,
+    maxDiscountAmount: optionalMoney,
+    usageLimitTotal: z.number().int().min(1).max(10_000_000).nullish(),
+    usageLimitPerUser: z.number().int().min(1).max(10_000_000).nullish(),
+    isActive: z.boolean().optional(),
+    startsAt: optionalDate,
+    expiresAt: optionalDate,
+  })
+  .refine((d) => Number(d.discountValue) > 0, { path: ['discountValue'], message: 'Must be more than zero' })
+  .refine((d) => d.discountType !== 'percentage' || Number(d.discountValue) <= 100, {
+    path: ['discountValue'],
+    message: 'A percentage can’t be more than 100',
+  })
+
 export const upsertAdminDiscount = createServerFn({ method: 'POST' })
-  .validator(
-    (input: {
-      id?: string
-      code: string
-      description?: string
-      discountType: 'percentage' | 'fixed_amount'
-      discountValue: string
-      minOrderAmount?: string
-      maxDiscountAmount?: string
-      usageLimitTotal?: number | null
-      usageLimitPerUser?: number | null
-      isActive?: boolean
-      startsAt?: string | null
-      expiresAt?: string | null
-    }) => input,
-  )
+  .validator(checked(discountSchema))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -187,7 +188,7 @@ export const upsertAdminDiscount = createServerFn({ method: 'POST' })
   })
 
 export const deleteAdminDiscount = createServerFn({ method: 'POST' })
-  .validator((input: { id: string }) => input)
+  .validator(checked(byId))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
@@ -208,7 +209,7 @@ export const deleteAdminDiscount = createServerFn({ method: 'POST' })
   })
 
 export const toggleAdminDiscountActive = createServerFn({ method: 'POST' })
-  .validator((input: { id: string; isActive: boolean }) => input)
+  .validator(checked(byId.extend({ isActive: z.boolean() })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 

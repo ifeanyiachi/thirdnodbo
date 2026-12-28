@@ -1,15 +1,15 @@
+import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, isNull, ilike, or, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
+import { checked, filter, page, search, text } from './input'
 import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import { nods, users } from './db/schema'
 import { escapeLike, isEnumValue } from './utils'
 
 export const getAdminNods = createServerFn({ method: 'GET' })
-  .validator(
-    (input: { page?: number; status?: string; search?: string }) => input,
-  )
+  .validator(checked(z.object({ page, status: filter, search })))
   .handler(async ({ data }) => {
     await requireAdmin('support_agent')
 
@@ -62,9 +62,7 @@ export const getAdminNods = createServerFn({ method: 'GET' })
   })
 
 export const updateNodStatus = createServerFn({ method: 'POST' })
-  .validator(
-    (input: { nodId: string; status: string }) => input,
-  )
+  .validator(checked(z.object({ nodId: z.uuid(), status: text(50) })))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 

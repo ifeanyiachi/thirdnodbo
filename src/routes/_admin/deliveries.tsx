@@ -30,6 +30,7 @@ import {
 } from '@/lib/admin-delivery.functions'
 import { cn, formatRelativeDate } from '@/lib/utils'
 import { RequireRole, useHasRole } from '@/components/admin/require-role'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/deliveries')({
   loader: () => getAdminDeliveries({ data: {} }),
@@ -590,6 +591,8 @@ function TrackingSection({
         estimatedDeliveryDate: estDate || null,
       })
       setEditing(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the tracking details')
     } finally {
       setSaving(false)
     }
@@ -717,6 +720,8 @@ function StatusActionsSection({
       await onStatusChange(delivery.id, status, statusNote.trim() || undefined)
       setConfirming(null)
       setStatusNote('')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not change the status')
     } finally {
       setActing(false)
     }
@@ -892,6 +897,8 @@ function AdminNotesSection({
     try {
       await onUpdate(delivery.id, { adminNotes: notes })
       setEditing(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the note')
     } finally {
       setSaving(false)
     }
@@ -1003,6 +1010,8 @@ function PartnersPanel({
       })
       await onRefresh()
       resetForm()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the partner')
     } finally {
       setSaving(false)
     }

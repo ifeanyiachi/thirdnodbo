@@ -22,6 +22,7 @@ import {
   getAdminOrderDetail,
   updateOrderStatus,
   updateOrderItemFulfillment,
+  cancelOrder,
   initiateRefund,
   updateOrderNotes,
 } from '@/lib/admin-orders.functions'
@@ -140,13 +141,24 @@ function OrdersPage() {
     await withCode(() => initiateRefund({
       data: { orderId: detail.order.id, paymentId, amount, reason, type },
     }))
-    const refreshed = await getAdminOrderDetail({
-      data: { orderId: detail.order.id },
-    })
+    await refreshDetail(detail.order.id)
+  }
+
+  const handleCancel = async (reason: string, refund?: 'full' | 'none') => {
+    if (!detail) return
+    const result = await withCode(() => cancelOrder({ data: { orderId: detail.order.id, reason, refund } }))
+    toast.success(
+      result.refund === 'pending' ? 'Order cancelled. The refund is on its way.' : 'Order cancelled',
+    )
+    await refreshDetail(detail.order.id)
+  }
+
+  const refreshDetail = async (orderId: string) => {
+    const refreshed = await getAdminOrderDetail({ data: { orderId } })
     setDetail(refreshed)
     setOrdersList((prev) =>
       prev.map((o) =>
-        o.id === detail.order.id
+        o.id === orderId
           ? {
               ...o,
               status: refreshed.order.status,
@@ -231,6 +243,7 @@ function OrdersPage() {
                   onItemFulfillment={handleItemFulfillment}
                   onRefund={handleRefund}
                   onNotesUpdate={handleNotesUpdate}
+                  onCancel={handleCancel}
                 />
               )}
             </div>
@@ -383,8 +396,10 @@ function OrderDetailPanel({
   onItemFulfillment,
   onRefund,
   onNotesUpdate,
+  onCancel,
 }: {
   detail: OrderDetail
+  onCancel: (reason: string, refund?: 'full' | 'none') => Promise<void>
   onStatusChange: (orderId: string, status: string) => Promise<void>
   onItemFulfillment: (
     itemId: string,
@@ -400,7 +415,7 @@ function OrderDetailPanel({
   ) => Promise<void>
   onNotesUpdate: (orderId: string, notes: string) => Promise<void>
 }) {
-  const { order, items, payments, allowedTransitions } = detail
+  const { order, items, payments, allowedTransitions, canCancel, isPaid } = detail
   const canEdit = useHasRole('admin')
 
   return (
@@ -422,6 +437,7 @@ function OrderDetailPanel({
             allowedTransitions={canEdit ? allowedTransitions : []}
             onStatusChange={onStatusChange}
           />
+          {canEdit && canCancel && <CancelOrderSection key={order.id} isPaid={isPaid} onCancel={onCancel} />}
           <PaymentHistorySection
             payments={payments}
             onRefund={onRefund}
@@ -597,6 +613,8 @@ function LineItemCard({
     try {
       await onFulfillment(item.id, newStatus, trackingNumber, carrier)
       setEditing(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update the item')
     } finally {
       setSaving(false)
     }
@@ -741,6 +759,8 @@ function StatusActionsSection({
     try {
       await onStatusChange(order.id, status)
       setConfirming(null)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not change the status')
     } finally {
       setActing(false)
     }
@@ -751,7 +771,6 @@ function StatusActionsSection({
     processing: Package,
     shipped: Truck,
     delivered: CheckCircle,
-    cancelled: XCircle,
   }
 
   return (
@@ -770,40 +789,20 @@ function StatusActionsSection({
             </p>
             {allowedTransitions.map((status) => {
               const Icon = STATUS_ICONS[status] ?? ArrowRight
-              const isDanger = status === 'cancelled'
 
               if (confirming === status) {
                 return (
                   <div
                     key={status}
-                    className={cn(
-                      'flex items-center gap-2 rounded-lg border p-2',
-                      isDanger
-                        ? 'border-red-200 bg-red-50'
-                        : 'border-amber-200 bg-amber-50',
-                    )}
+                    className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2"
                   >
-                    <AlertTriangle
-                      className={cn(
-                        'size-3.5',
-                        isDanger ? 'text-red-600' : 'text-amber-600',
-                      )}
-                    />
-                    <span className="flex-1 text-[11px] text-foreground">
-                      {isDanger
-                        ? 'Cancel this order?'
-                        : `Move to ${status}?`}
-                    </span>
+                    <AlertTriangle className="size-3.5 text-amber-600" />
+                    <span className="flex-1 text-[11px] text-foreground">Move to {status}?</span>
                     <button
                       type="button"
                       disabled={acting}
                       onClick={() => handleTransition(status)}
-                      className={cn(
-                        'rounded-md px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-50',
-                        isDanger
-                          ? 'bg-red-600 hover:bg-red-700'
-                          : 'bg-blue-600 hover:bg-blue-700',
-                      )}
+                      className="rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                     >
                       Confirm
                     </button>
@@ -824,12 +823,7 @@ function StatusActionsSection({
                   type="button"
                   onClick={() => setConfirming(status)}
                   disabled={acting}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors disabled:opacity-50',
-                    isDanger
-                      ? 'border-red-200 text-red-700 hover:bg-red-50'
-                      : 'border-border text-foreground hover:bg-muted',
-                  )}
+                  className="flex w-full items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
                 >
                   <Icon className="size-3.5" />
                   <span className="capitalize">{status}</span>
@@ -841,6 +835,94 @@ function StatusActionsSection({
         )}
       </div>
     </div>
+  )
+}
+
+function CancelOrderSection({
+  isPaid,
+  onCancel,
+}: {
+  isPaid: boolean
+  onCancel: (reason: string, refund?: 'full' | 'none') => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [refund, setRefund] = useState<'full' | 'none' | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex w-full items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-left text-xs font-medium text-red-700 transition-colors hover:bg-red-50"
+      >
+        <XCircle className="size-3.5" />
+        Cancel order
+      </button>
+    )
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await onCancel(reason, isPaid ? refund ?? undefined : undefined)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not cancel the order')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-foreground">
+      <p>
+        {isPaid
+          ? 'This order is paid. Its stock and discount are given back either way.'
+          : 'Nothing has been paid. Stock, the discount and any wallet credit used are given back.'}
+      </p>
+      {isPaid && (
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1.5 font-medium">What about the money?</legend>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="refund" required checked={refund === 'full'} onChange={() => setRefund('full')} className="mt-0.5" />
+            Refund everything, including any wallet credit used
+          </label>
+          <label className="flex items-start gap-2">
+            <input type="radio" name="refund" required checked={refund === 'none'} onChange={() => setRefund('none')} className="mt-0.5" />
+            Don&apos;t refund anything
+          </label>
+        </fieldset>
+      )}
+      <label className="block font-medium">
+        Reason
+        <textarea
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          required
+          maxLength={500}
+          rows={2}
+          className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 font-normal"
+        />
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={saving || !reason.trim() || (isPaid && !refund)}
+          className="rounded-md bg-red-600 px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+        >
+          {saving ? 'Cancelling...' : 'Cancel order'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="rounded-md border border-border px-3 py-1 text-[11px] font-medium transition-colors hover:bg-muted"
+        >
+          Keep order
+        </button>
+      </div>
+    </form>
   )
 }
 
@@ -1038,6 +1120,8 @@ function InternalNotesSection({
     try {
       await onNotesUpdate(order.id, notes)
       setEditing(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the note')
     } finally {
       setSaving(false)
     }

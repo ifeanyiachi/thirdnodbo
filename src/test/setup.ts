@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 // the validator and handler, so tests call the real code directly.
 vi.mock('@tanstack/react-start', () => ({
   createServerFn: ({ method }: { method: string }) => {
-    let validate = (data: unknown) => data
+    let validate: ((data: unknown) => unknown) | null = null
     const setValidator = (fn: (data: unknown) => unknown) => {
       validate = fn
       return builder
@@ -14,8 +14,8 @@ vi.mock('@tanstack/react-start', () => ({
       inputValidator: setValidator,
       handler(fn: (ctx: { data: unknown }) => unknown) {
         return Object.assign(
-          async (opts?: { data?: unknown }) => fn({ data: validate(opts?.data) }),
-          { method, rawHandler: async (data: unknown) => fn({ data }) },
+          async (opts?: { data?: unknown }) => fn({ data: validate ? validate(opts?.data) : opts?.data }),
+          { method, validate, rawHandler: async (data: unknown) => fn({ data }) },
         )
       },
     }
