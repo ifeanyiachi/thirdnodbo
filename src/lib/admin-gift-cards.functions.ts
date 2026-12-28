@@ -10,7 +10,8 @@ import {
   users,
 } from './db/schema'
 import { encrypt } from './crypto'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, insertAdminLog, logAdminAction } from './admin-log'
+import { withTransaction } from './db/transaction'
 import { escapeLike, isEnumValue } from './utils'
 
 // ── Providers ──
@@ -105,22 +106,21 @@ export const upsertAdminProvider = createServerFn({ method: 'POST' })
       ...(data.apiKey ? { apiKeyEncrypted: encrypt(data.apiKey) } : {}),
     }
 
-    if (data.id) {
-      await db
-        .update(giftCardProviders)
-        .set(base)
-        .where(eq(giftCardProviders.id, data.id))
-      await logAdminAction(userId, 'update_gift_card_provider', 'gift_card_provider', data.id)
-      return { id: data.id }
-    }
+    return withTransaction(async (tx) => {
+      if (data.id) {
+        const [before] = await tx.select().from(giftCardProviders).where(eq(giftCardProviders.id, data.id)).limit(1)
+        await tx.update(giftCardProviders).set(base).where(eq(giftCardProviders.id, data.id))
+        await insertAdminLog(tx, userId, 'update_gift_card_provider', 'gift_card_provider', data.id, {
+          name: data.name,
+          ...changes(before, base),
+        })
+        return { id: data.id }
+      }
 
-    const [provider] = await db
-      .insert(giftCardProviders)
-      .values(base)
-      .returning({ id: giftCardProviders.id })
-
-    await logAdminAction(userId, 'create_gift_card_provider', 'gift_card_provider', provider.id)
-    return { id: provider.id }
+      const [provider] = await tx.insert(giftCardProviders).values(base).returning({ id: giftCardProviders.id })
+      await insertAdminLog(tx, userId, 'create_gift_card_provider', 'gift_card_provider', provider.id, { name: data.name })
+      return { id: provider.id }
+    })
   })
 
 export const deleteAdminProvider = createServerFn({ method: 'POST' })
@@ -337,11 +337,15 @@ export const upsertAdminGiftCardProduct = createServerFn({ method: 'POST' })
     }
 
     if (data.id) {
+      const [before] = await db.select().from(giftCardProducts).where(eq(giftCardProducts.id, data.id)).limit(1)
       await db
         .update(giftCardProducts)
         .set(base)
         .where(eq(giftCardProducts.id, data.id))
-      await logAdminAction(userId, 'update_gift_card_product', 'gift_card_product', data.id)
+      await logAdminAction(userId, 'update_gift_card_product', 'gift_card_product', data.id, {
+        name: data.name,
+        ...changes(before, base),
+      })
       return { id: data.id }
     }
 

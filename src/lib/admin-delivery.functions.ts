@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, or, ilike, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import {
   physicalDeliveryOrders,
@@ -193,7 +193,7 @@ export const updateDeliveryStatus = createServerFn({ method: 'POST' })
       changedByUserId: userId,
     })
 
-    await logAdminAction(userId, 'update_delivery_status', 'delivery', data.deliveryId, { status: data.status })
+    await logAdminAction(userId, 'update_delivery_status', 'delivery', data.deliveryId, changes(current, { status: data.status }))
 
     return { success: true }
   })

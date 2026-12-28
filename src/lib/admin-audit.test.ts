@@ -8,9 +8,9 @@ import {
   getAdminAuditLogs,
   getAdminInternalNotes,
   getAuditFilterOptions,
-  logAdminAction,
   upsertAdminInternalNote,
 } from './admin-audit.functions'
+import { logAdminAction } from './admin-log'
 import { updateFeatureFlag } from './admin-settings.functions'
 import { adminActionLogs, adminInternalNotes, featureFlags } from './db/schema'
 
@@ -40,7 +40,7 @@ describe('audit log', () => {
       adminId,
       action: 'update_feature_flag',
       targetId: flag.id,
-      details: { key: 'test_flag', enabled: true },
+      details: { key: 'test_flag', enabled: { from: false, to: true } },
     })
     expect(await getAuditFilterOptions()).toMatchObject({
       actions: ['update_feature_flag'],
@@ -60,8 +60,8 @@ describe('audit log', () => {
       logAdminAction(crypto.randomUUID(), 'update_product', 'product', null, { note: 'private-text' }),
     ).resolves.toBeUndefined()
     expect(report).toHaveBeenCalledOnce()
-    expect(report.mock.calls[0].map(String).join(' ')).toContain('update_product')
-    expect(report.mock.calls[0].map(String).join(' ')).not.toContain('private-text')
+    expect(JSON.stringify(report.mock.calls[0])).toContain('update_product')
+    expect(JSON.stringify(report.mock.calls[0])).not.toContain('private-text')
     report.mockRestore()
   })
 })
@@ -117,7 +117,7 @@ describe('internal notes', () => {
     }
 
     expect(await testDb.select().from(adminInternalNotes)).toMatchObject([{ id, content: 'By admin' }])
-    const changes = (await testDb.select().from(adminActionLogs)).filter((l) => !l.action.startsWith('create'))
+    const changes = (await testDb.select().from(adminActionLogs)).filter((l) => /^(update|delete)_/.test(l.action))
     expect(changes.map((l) => (l.details as { previousContent: string }).previousContent).sort()).toEqual([
       'By agent',
       'Edited',

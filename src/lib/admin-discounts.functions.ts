@@ -10,7 +10,7 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import { discountCodes, discountUsage, users, orders } from './db/schema'
 import { escapeLike, isEnumValue } from './utils'
@@ -165,16 +165,24 @@ export const upsertAdminDiscount = createServerFn({ method: 'POST' })
     }
 
     if (data.id) {
+      const [before] = await db.select().from(discountCodes).where(eq(discountCodes.id, data.id)).limit(1)
       await db
         .update(discountCodes)
         .set(values)
         .where(eq(discountCodes.id, data.id))
-      await logAdminAction(userId, 'update_discount', 'discount_code', data.id, { code: data.code.toUpperCase() })
+      await logAdminAction(userId, 'update_discount', 'discount_code', data.id, {
+        code: values.code,
+        ...changes(before, values),
+      })
       return { ok: true }
     }
 
     await db.insert(discountCodes).values(values)
-    await logAdminAction(userId, 'create_discount', 'discount_code', data.id, { code: data.code.toUpperCase() })
+    await logAdminAction(userId, 'create_discount', 'discount_code', data.id, {
+      code: values.code,
+      discountType: values.discountType,
+      discountValue: values.discountValue,
+    })
     return { ok: true }
   })
 

@@ -4,12 +4,11 @@ import { drizzle } from 'drizzle-orm/neon-serverless'
 import { eq, and, isNull, inArray, asc, desc, sql, gt, isNotNull, between } from 'drizzle-orm'
 import { z } from 'zod/v4'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, insertAdminLog, logAdminAction } from './admin-log'
 import { db } from './db'
 import { withTransaction } from './db/transaction'
 import { env } from './env'
 import {
-  adminActionLogs,
   products,
   productImages,
   productCategories,
@@ -199,6 +198,7 @@ export const updateStoreCreditProduct = createServerFn({ method: 'POST' })
     if (fields.displayOrder !== undefined)
       updates.displayOrder = fields.displayOrder
 
+    const [before] = await db.select().from(products).where(eq(products.id, id)).limit(1)
     const [updated] = await db
       .update(products)
       .set(updates)
@@ -213,7 +213,7 @@ export const updateStoreCreditProduct = createServerFn({ method: 'POST' })
 
     if (!updated) throw new Error('Store credit product not found')
 
-    await logAdminAction(userId, 'update_store_credit_product', 'product', id)
+    await logAdminAction(userId, 'update_store_credit_product', 'product', id, changes(before, updates))
 
     return updated
   })
@@ -276,31 +276,28 @@ export const updateStoreCreditSettings = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin', { recentCode: true })
 
+    const updates: { key: string; value: Record<string, string | number> }[] = []
     if (data.maxBalance !== undefined) {
-      await db
-        .update(platformSettings)
-        .set({
-          value: { amount: data.maxBalance, currency: 'NGN' },
-          updatedAt: new Date(),
-        })
-        .where(eq(platformSettings.key, 'store_credit_max_balance'))
+      updates.push({ key: 'store_credit_max_balance', value: { amount: data.maxBalance, currency: 'NGN' } })
     }
-
     if (data.expiryDays !== undefined) {
-      await db
-        .update(platformSettings)
-        .set({
-          value: { days: data.expiryDays },
-          updatedAt: new Date(),
-        })
-        .where(eq(platformSettings.key, 'gift_link_expiry_days'))
+      updates.push({ key: 'gift_link_expiry_days', value: { days: data.expiryDays } })
     }
 
-    await logAdminAction(
-      userId,
-      'update_store_credit_settings',
-      'platform_settings',
-    )
+    await withTransaction(async (tx) => {
+      const before: Record<string, unknown> = {}
+      for (const { key, value } of updates) {
+        const [row] = await tx
+          .select({ value: platformSettings.value })
+          .from(platformSettings)
+          .where(eq(platformSettings.key, key))
+          .limit(1)
+        before[key] = row?.value
+        await tx.update(platformSettings).set({ value, updatedAt: new Date() }).where(eq(platformSettings.key, key))
+      }
+      const after = Object.fromEntries(updates.map(({ key, value }) => [key, value]))
+      await insertAdminLog(tx, userId, 'update_store_credit_settings', 'platform_settings', null, changes(before, after))
+    })
 
     return { success: true }
   })
@@ -387,12 +384,11 @@ export const adminGrantCredit = createServerFn({ method: 'POST' })
           })
           .returning({ id: storeCreditTransactions.id })
 
-        await tx.insert(adminActionLogs).values({
-          adminId,
-          action: 'grant_store_credit',
-          targetType: 'user',
-          targetId: data.userId,
-          details: { amount, reason: data.reason, walletId: wallet.id, transactionId: transaction!.id },
+        await insertAdminLog(tx, adminId, 'grant_store_credit', 'user', data.userId, {
+          amount,
+          reason: data.reason,
+          walletId: wallet.id,
+          transactionId: transaction!.id,
         })
 
         return { balance, transactionId: transaction!.id }

@@ -11,6 +11,7 @@ import {
   lte,
   type SQL,
 } from 'drizzle-orm'
+import { logAdminAction } from './admin-log'
 import { requireAdmin } from './admin-session'
 import { db } from './db'
 import { adminActionLogs, adminInternalNotes, users } from './db/schema'
@@ -18,28 +19,6 @@ import { hasRoleAtLeast, type AdminRole } from './roles'
 import { escapeLike } from './utils'
 
 const PAGE_SIZE = 50
-
-export async function logAdminAction(
-  adminId: string,
-  action: string,
-  targetType: string,
-  targetId?: string | null,
-  details?: Record<string, unknown>,
-) {
-  try {
-    await db.insert(adminActionLogs).values({
-      adminId,
-      action,
-      targetType,
-      targetId: targetId ?? undefined,
-      details: details ?? {},
-    })
-  } catch (error) {
-    // Logging must not break the main operation, but a lost entry must be visible.
-    // Report the cause: the query error itself repeats the entry's details.
-    console.error(`Audit log entry lost: ${action}`, error instanceof Error ? (error.cause ?? error) : error)
-  }
-}
 
 export const getAdminAuditLogs = createServerFn({ method: 'GET' })
   .validator(

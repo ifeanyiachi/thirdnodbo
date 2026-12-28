@@ -71,7 +71,7 @@ const LOWEST_ROLE: Record<AdminRole, string[]> = {
   ],
 }
 
-type ServerFn = { rawHandler: (data: unknown) => Promise<unknown> }
+type ServerFn = { method: string; rawHandler: (data: unknown) => Promise<unknown> }
 
 const modules = import.meta.glob<Record<string, unknown>>('./*.functions.ts', { eager: true })
 const sources = import.meta.glob<string>('../**/*.{ts,tsx}', { eager: true, query: '?raw', import: 'default' })
@@ -137,6 +137,12 @@ describe('server functions', () => {
       .reduce((total, [, source]) => total + (source.match(/createServerFn\(/g)?.length ?? 0), 0)
     expect(serverFns.size).toBe(inSource)
     expect([...guarded.map((g) => g.name), ...PUBLIC, ...AFTER_PASSWORD].sort()).toEqual([...serverFns.keys()].sort())
+  })
+
+  // GET input goes in the address, which gets logged, and GET is meant to change nothing.
+  it('use GET only to read', () => {
+    const gets = [...serverFns].filter(([, fn]) => fn.method === 'GET').map(([name]) => name)
+    expect(gets.filter((name) => !name.startsWith('get'))).toEqual([])
   })
 
   it.each(guarded)('$name needs at least $lowest', async ({ name, lowest }) => {

@@ -1,9 +1,9 @@
 import { z } from 'zod/v4'
 import { createServerFn } from '@tanstack/react-start'
 import { eq } from 'drizzle-orm'
-import { logAdminAction } from './admin-audit.functions'
+import { insertAdminLog, logAdminAction } from './admin-log'
+import { withTransaction } from './db/transaction'
 import { readAdminSession, requireAdmin } from './admin-session'
-import { db } from './db'
 import { adminTwoFactor, sessions } from './db/schema'
 import { confirmSetup, consumeCode, getTwoFactorStatus, markSessionChecked, startSetup } from './services/admin-two-factor'
 
@@ -39,8 +39,10 @@ export const confirmAuthenticatorSetup = createServerFn({ method: 'POST' })
 
 export const turnOffAuthenticator = createServerFn({ method: 'POST' }).handler(async () => {
   const { userId } = await requireAdmin('support_agent', { recentCode: true })
-  await db.delete(adminTwoFactor).where(eq(adminTwoFactor.userId, userId))
-  await logAdminAction(userId, 'turn_off_authenticator', 'user', userId)
+  await withTransaction(async (tx) => {
+    await tx.delete(adminTwoFactor).where(eq(adminTwoFactor.userId, userId))
+    await insertAdminLog(tx, userId, 'turn_off_authenticator', 'user', userId)
+  })
   return { ok: true }
 })
 
@@ -52,9 +54,16 @@ export const submitAuthenticatorCode = createServerFn({ method: 'POST' })
     const session = await readAdminSession()
     if (!session) throw new Error('Unauthorized')
     const { user, sessionId } = session
-    const kind = await consumeCode(user.id, data.code)
+    let kind: 'app' | 'backup'
+    try {
+      kind = await consumeCode(user.id, data.code)
+    } catch (error) {
+      await logAdminAction(user.id, 'code_refused', 'user', user.id, { signingIn: !session.codeOk })
+      throw error
+    }
     await markSessionChecked(sessionId)
     if (kind === 'backup') await logAdminAction(user.id, 'use_backup_code', 'user', user.id)
+    if (!session.codeOk) await logAdminAction(user.id, 'sign_in_code', 'user', user.id)
     return { ok: true }
   })
 
@@ -63,8 +72,10 @@ export const resetAuthenticator = createServerFn({ method: 'POST' })
   .validator((input: unknown) => z.object({ userId: z.uuid() }).parse(input))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('super_admin', { recentCode: true })
-    await db.delete(sessions).where(eq(sessions.userId, data.userId))
-    await db.delete(adminTwoFactor).where(eq(adminTwoFactor.userId, data.userId))
-    await logAdminAction(userId, 'reset_authenticator', 'user', data.userId)
+    await withTransaction(async (tx) => {
+      await tx.delete(sessions).where(eq(sessions.userId, data.userId))
+      await tx.delete(adminTwoFactor).where(eq(adminTwoFactor.userId, data.userId))
+      await insertAdminLog(tx, userId, 'reset_authenticator', 'user', data.userId)
+    })
     return { ok: true }
   })

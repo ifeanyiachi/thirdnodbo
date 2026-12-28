@@ -7,7 +7,8 @@ import { encrypt } from './crypto'
 import { sendEmail, interpolateTemplate } from './email'
 import { requireAdmin } from './admin-session'
 import { isEditablePlatformSetting, PLATFORM_SETTING_SCHEMAS } from './platform-setting-schemas'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, insertAdminLog, logAdminAction } from './admin-log'
+import { withTransaction } from './db/transaction'
 
 const PASSWORD_MASK = '••••••••'
 
@@ -146,26 +147,18 @@ export const saveSmtpConfig = createServerFn({ method: 'POST' })
       encryption: data.encryption,
     }
 
-    const [existing] = await db
-      .select({ id: platformSettings.id })
-      .from(platformSettings)
-      .where(eq(platformSettings.key, 'smtp_config'))
-      .limit(1)
-
-    if (existing) {
-      await db
-        .update(platformSettings)
-        .set({ value, updatedAt: new Date() })
+    await withTransaction(async (tx) => {
+      const [before] = await tx
+        .select({ value: platformSettings.value })
+        .from(platformSettings)
         .where(eq(platformSettings.key, 'smtp_config'))
-    } else {
-      await db.insert(platformSettings).values({
-        key: 'smtp_config',
-        value,
-        description: 'SMTP email delivery configuration',
-      })
-    }
-
-    await logAdminAction(userId, 'update_smtp_config', 'platform_setting')
+        .limit(1)
+      await tx
+        .insert(platformSettings)
+        .values({ key: 'smtp_config', value, description: 'SMTP email delivery configuration' })
+        .onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedAt: new Date() } })
+      await insertAdminLog(tx, userId, 'update_smtp_config', 'platform_setting', 'smtp_config', changes(before?.value as object, value))
+    })
 
     return { ok: true }
   })
@@ -173,10 +166,10 @@ export const saveSmtpConfig = createServerFn({ method: 'POST' })
 export const deleteSmtpConfig = createServerFn({ method: 'POST' }).handler(
   async () => {
     const { userId } = await requireAdmin('super_admin', { recentCode: true })
-    await db
-      .delete(platformSettings)
-      .where(eq(platformSettings.key, 'smtp_config'))
-    await logAdminAction(userId, 'delete_smtp_config', 'platform_setting')
+    await withTransaction(async (tx) => {
+      await tx.delete(platformSettings).where(eq(platformSettings.key, 'smtp_config'))
+      await insertAdminLog(tx, userId, 'delete_smtp_config', 'platform_setting', 'smtp_config')
+    })
     return { ok: true }
   },
 )
@@ -336,7 +329,7 @@ export const updatePlatformSetting = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('super_admin')
     const [row] = await db
-      .select({ key: platformSettings.key })
+      .select({ key: platformSettings.key, value: platformSettings.value })
       .from(platformSettings)
       .where(eq(platformSettings.id, data.id))
       .limit(1)
@@ -344,11 +337,13 @@ export const updatePlatformSetting = createServerFn({ method: 'POST' })
     if (!isEditablePlatformSetting(row.key)) throw new Error('This setting cannot be changed here')
     const parsed = PLATFORM_SETTING_SCHEMAS[row.key].safeParse(data.value)
     if (!parsed.success) throw new Error(`Invalid value: ${z.prettifyError(parsed.error)}`)
-    await db
-      .update(platformSettings)
-      .set({ value: parsed.data, updatedAt: new Date() })
-      .where(eq(platformSettings.id, data.id))
-    await logAdminAction(userId, 'update_platform_setting', 'platform_setting', data.id, { key: row.key })
+    await withTransaction(async (tx) => {
+      await tx.update(platformSettings).set({ value: parsed.data, updatedAt: new Date() }).where(eq(platformSettings.id, data.id))
+      await insertAdminLog(tx, userId, 'update_platform_setting', 'platform_setting', data.id, {
+        key: row.key,
+        ...changes({ value: row.value }, { value: parsed.data }),
+      })
+    })
     return { ok: true }
   })
 
@@ -379,7 +374,7 @@ export const updateFeatureFlag = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
     const [row] = await db
-      .select({ key: featureFlags.key })
+      .select({ key: featureFlags.key, enabled: featureFlags.enabled })
       .from(featureFlags)
       .where(eq(featureFlags.id, data.id))
       .limit(1)
@@ -387,6 +382,6 @@ export const updateFeatureFlag = createServerFn({ method: 'POST' })
       .update(featureFlags)
       .set({ enabled: data.enabled, updatedAt: new Date() })
       .where(eq(featureFlags.id, data.id))
-    await logAdminAction(userId, 'update_feature_flag', 'feature_flag', data.id, { key: row?.key, enabled: data.enabled })
+    await logAdminAction(userId, 'update_feature_flag', 'feature_flag', data.id, { key: row?.key, ...changes(row, { enabled: data.enabled }) })
     return { ok: true }
   })

@@ -488,18 +488,23 @@ function LogEntry({
   )
 }
 
+const showValue = (value: unknown) =>
+  value === null || value === undefined || value === '' ? 'empty' : typeof value === 'object' ? JSON.stringify(value) : String(value)
+
 function DetailRow({ label, value }: { label: string; value: unknown }) {
   const display =
     value === null || value === undefined
       ? '—'
       : typeof value === 'object'
-        ? JSON.stringify(value)
+        ? 'from' in value && 'to' in value
+          ? `${showValue(value.from)} → ${showValue(value.to)}`
+          : JSON.stringify(value)
         : String(value)
 
   return (
     <>
       <span className="text-muted-foreground">{label.replace(/_/g, ' ')}</span>
-      <span className="truncate text-foreground">{display}</span>
+      <span className="break-words text-foreground">{display}</span>
     </>
   )
 }

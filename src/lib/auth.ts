@@ -4,6 +4,7 @@ import { createAuthMiddleware } from 'better-auth/api'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { logAdminAction, requestInfo } from './admin-log'
 import { db } from './db'
 import * as schema from './db/schema'
 import { clientIpHeaders, rateLimit } from './rate-limit'
@@ -38,6 +39,18 @@ export const auth = betterAuth({
       })
       if (!ok) throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many attempts. Please try again in 15 minutes.' })
     }),
+    // Failed sign-ins are logged only for real admin accounts: a log entry needs one to belong to.
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-in/email' || !(ctx.context.returned instanceof APIError)) return
+      const [admin] = await db
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(and(eq(schema.users.email, String(ctx.body?.email).trim().toLowerCase()), isNotNull(schema.users.adminRole)))
+        .limit(1)
+      if (admin) {
+        await logAdminAction(admin.id, 'sign_in_failed', 'user', admin.id, { userAgent: requestInfo().userAgent })
+      }
+    }),
   },
   databaseHooks: {
     session: {
@@ -59,6 +72,11 @@ export const auth = betterAuth({
             // Must match the wrong-password response exactly, or it confirms a correct guess.
             throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD)
           }
+        },
+        after: async (session) => {
+          await logAdminAction(session.userId, 'sign_in_password', 'user', session.userId, {
+            userAgent: requestInfo().userAgent,
+          })
         },
       },
     },

@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, desc, count, and, isNull, ilike, or, sql } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, logAdminAction } from './admin-log'
 import { db } from './db'
 import { nods, users } from './db/schema'
 import { escapeLike, isEnumValue } from './utils'
@@ -72,12 +72,13 @@ export const updateNodStatus = createServerFn({ method: 'POST' })
       throw new Error(`Invalid nod status: ${data.status}`)
     }
 
+    const [before] = await db.select({ status: nods.status }).from(nods).where(eq(nods.id, data.nodId)).limit(1)
     await db
       .update(nods)
       .set({ status: data.status, updatedAt: new Date() })
       .where(eq(nods.id, data.nodId))
 
-    await logAdminAction(userId, 'update_nod_status', 'nod', data.nodId, { status: data.status })
+    await logAdminAction(userId, 'update_nod_status', 'nod', data.nodId, changes(before, { status: data.status }))
 
     return { success: true }
   })

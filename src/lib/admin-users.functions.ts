@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, desc, ilike, or, count, sql, isNull, isNotNull, type SQL } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
-import { logAdminAction } from './admin-audit.functions'
+import { changes, insertAdminLog } from './admin-log'
+import { withTransaction } from './db/transaction'
 import { db } from './db'
 import { users, nods, nodRecipients, flagReports } from './db/schema'
 import { getTwoFactorStatus } from './services/admin-two-factor'
@@ -175,12 +176,12 @@ export const updateUserAdminRole = createServerFn({ method: 'POST' })
       throw new Error('Cannot modify your own admin role')
     }
 
-    await db
-      .update(users)
-      .set({ adminRole: data.adminRole, updatedAt: new Date() })
-      .where(eq(users.id, data.userId))
-
-    await logAdminAction(caller.userId, 'update_admin_role', 'user', data.userId, { adminRole: data.adminRole })
+    await withTransaction(async (tx) => {
+      const [before] = await tx.select({ adminRole: users.adminRole }).from(users).where(eq(users.id, data.userId)).limit(1)
+      if (!before) throw new Error('User not found')
+      await tx.update(users).set({ adminRole: data.adminRole, updatedAt: new Date() }).where(eq(users.id, data.userId))
+      await insertAdminLog(tx, caller.userId, 'update_admin_role', 'user', data.userId, changes(before, { adminRole: data.adminRole }))
+    })
 
     return { ok: true }
   })
