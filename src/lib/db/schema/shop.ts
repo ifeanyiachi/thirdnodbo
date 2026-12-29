@@ -26,6 +26,8 @@ export const productCategories = pgTable(
     description: text(),
     imageUrl: varchar('image_url', { length: 500 }),
     parentId: uuid('parent_id').references((): AnyPgColumn => productCategories.id),
+    /** Admin only. Empty uses the next level's: product, then category, then vendor. */
+    commissionPercent: decimal('commission_percent', { precision: 5, scale: 2 }),
     displayOrder: integer('display_order').default(0),
     isActive: boolean('is_active').default(true),
     isSystemCategory: boolean('is_system_category').default(false),
@@ -50,6 +52,8 @@ export const vendors = pgTable(
     contactPhone: varchar('contact_phone', { length: 50 }),
     address: jsonb(),
     notes: text(),
+    /** Admin only. Empty uses the next level's: product, then category, then vendor. */
+    commissionPercent: decimal('commission_percent', { precision: 5, scale: 2 }),
     isActive: boolean('is_active').default(true),
     createdAt: timestamp('created_at').defaultNow(),
     updatedAt: timestamp('updated_at').defaultNow(),
@@ -69,7 +73,12 @@ export const products = pgTable(
     sku: varchar({ length: 100 }).unique(),
     productType: productTypeEnum('product_type').default('physical'),
     vendorId: uuid('vendor_id').references(() => vendors.id),
+    /** What customers pay: the cost price with the commission added. */
     basePrice: decimal('base_price', { precision: 10, scale: 2 }).notNull(),
+    /** What the vendor charges. Admin only. */
+    costPrice: decimal('cost_price', { precision: 10, scale: 2 }),
+    /** Admin only. Empty uses the next level's: product, then category, then vendor. */
+    commissionPercent: decimal('commission_percent', { precision: 5, scale: 2 }),
     isCustomAmount: boolean('is_custom_amount').default(false),
     customAmountMax: decimal('custom_amount_max', { precision: 10, scale: 2 }),
     salePrice: decimal('sale_price', { precision: 10, scale: 2 }),

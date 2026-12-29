@@ -8,6 +8,7 @@ import {
   transferProducts,
 } from '@/lib/admin-vendors.functions'
 import { getAdminCategories } from '@/lib/admin-categories.functions'
+import { percentText, pricesUpdated, rateToField } from '@/lib/commission'
 import {
   upsertAdminProduct,
   deleteAdminProduct,
@@ -48,6 +49,7 @@ function toVendorForm(v: ReturnType<typeof Route.useLoaderData>['vendor']['vendo
     contactEmail: v.contactEmail ?? '',
     contactPhone: v.contactPhone ?? '',
     notes: v.notes ?? '',
+    commissionPercent: rateToField(v.commissionPercent),
     isActive: v.isActive ?? true,
   }
 }
@@ -85,7 +87,7 @@ function VendorDetailPage() {
   }
 
   async function handleSaveProduct() {
-    if (!productForm.name.trim() || !productForm.basePrice.trim()) return
+    if (!productForm.name.trim() || !productForm.costPrice.trim()) return
     setIsPending(true)
     try {
       const result = await upsertAdminProduct({
@@ -95,7 +97,8 @@ function VendorDetailPage() {
           description: productForm.description || null,
           sku: productForm.sku || null,
           vendorId: v.id,
-          basePrice: productForm.basePrice,
+          costPrice: productForm.costPrice,
+          commissionPercent: productForm.commissionPercent || null,
           salePrice: productForm.salePrice || null,
           weightGrams: productForm.weightGrams
             ? Number(productForm.weightGrams)
@@ -142,7 +145,7 @@ function VendorDetailPage() {
     if (!vendorForm.name.trim()) return
     setIsPending(true)
     try {
-      await upsertAdminVendor({
+      const { repriced } = await upsertAdminVendor({
         data: {
           id: v.id,
           name: vendorForm.name.trim(),
@@ -152,11 +155,13 @@ function VendorDetailPage() {
           contactEmail: vendorForm.contactEmail || null,
           contactPhone: vendorForm.contactPhone || null,
           notes: vendorForm.notes || null,
+          commissionPercent: vendorForm.commissionPercent || null,
           isActive: vendorForm.isActive,
         },
       })
       await router.invalidate()
       setIsEditingVendor(false)
+      if (repriced > 0) toast.success(pricesUpdated(repriced))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to save vendor')
     } finally {
@@ -276,7 +281,7 @@ function VendorDetailPage() {
 
       <AddProductPanel
         open={isAddingProduct}
-        vendorName={v.name}
+        vendor={v}
         currencyCode={v.currencyCode}
         categories={categories}
         productForm={productForm}
@@ -288,7 +293,7 @@ function VendorDetailPage() {
 
       <div className="mt-6 space-y-6">
         <div className="rounded-xl border border-border bg-card p-6">
-          <h2 className="mb-4 text-title-sm text-foreground">Contact details</h2>
+          <h2 className="mb-4 text-title-sm text-foreground">Vendor details</h2>
             <div className="grid gap-4 text-body sm:grid-cols-3">
               <div>
                 <p className="text-muted-foreground">Contact</p>
@@ -307,6 +312,10 @@ function VendorDetailPage() {
                 <p className="text-foreground">
                   {v.contactPhone || 'Not set'}
                 </p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Commission</p>
+                <p className="text-foreground">{v.commissionPercent ? percentText(v.commissionPercent) : 'Not set'}</p>
               </div>
               {v.notes && (
                 <div className="sm:col-span-3">

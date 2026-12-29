@@ -56,3 +56,9 @@ export function formatPrice(amount: string | number, currencyCode: string): stri
 export function isEnumValue<T extends string>(values: readonly T[], value: string): value is T {
   return (values as readonly string[]).includes(value)
 }
+
+export function groupBy<T>(items: T[], by: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>()
+  for (const item of items) groups.set(by(item), [...(groups.get(by(item)) ?? []), item])
+  return groups
+}

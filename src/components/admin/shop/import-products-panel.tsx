@@ -238,7 +238,7 @@ function Guide() {
       </p>
       <p className="mt-2 text-muted-foreground">
         For existing products, a column you leave out isn’t touched. An empty cell clears the SKU, categories, description,
-        sale price or weight.
+        commission, sale price or weight.
       </p>
       <dl className="mt-4 divide-y divide-border rounded-xl border border-border">
         {PRODUCT_COLUMNS.map((c) => (

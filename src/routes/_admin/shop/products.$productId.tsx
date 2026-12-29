@@ -11,8 +11,10 @@ import {
   deleteAdminProductImage,
 } from '@/lib/admin-products.functions'
 import { getAdminCategories } from '@/lib/admin-categories.functions'
+import { commissionFor, rateToField } from '@/lib/commission'
 import { COUNTRY_OPTIONS } from '@/lib/country'
 import { ImageUploader } from '@/components/admin/image-uploader'
+import { PriceFields, commissionSource } from '@/components/admin/shop/price-fields'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -140,7 +142,8 @@ function DetailsTab({
     description: p.description ?? '',
     slug: p.slug,
     sku: p.sku ?? '',
-    basePrice: p.basePrice,
+    costPrice: p.costPrice ?? p.basePrice,
+    commissionPercent: rateToField(p.commissionPercent),
     salePrice: p.salePrice ?? '',
     weightGrams: p.weightGrams?.toString() ?? '',
     status: p.status as ProductStatus,
@@ -152,6 +155,10 @@ function DetailsTab({
   })
   const [form, setForm] = useState(savedForm)
   const cancel = () => setIsEditing(false)
+  const rates = {
+    vendors: p.vendorId ? [{ id: p.vendorId, name: p.vendorName ?? '', commissionPercent: p.vendorCommissionPercent }] : [],
+    categories,
+  }
   const categoryNames = categories.filter((c) => product.categoryIds.includes(c.id)).map((c) => c.name)
 
   const vendorCountryName =
@@ -159,7 +166,7 @@ function DetailsTab({
     p.vendorCountryCode
 
   async function handleSave() {
-    if (!form.name.trim() || !form.basePrice) return
+    if (!form.name.trim() || !form.costPrice) return
     setIsPending(true)
     try {
       await upsertAdminProduct({
@@ -170,7 +177,8 @@ function DetailsTab({
           slug: form.slug,
           sku: form.sku || null,
           vendorId: p.vendorId,
-          basePrice: form.basePrice,
+          costPrice: form.costPrice,
+          commissionPercent: form.commissionPercent || null,
           salePrice: form.salePrice || null,
           weightGrams: form.weightGrams ? Number(form.weightGrams) : null,
           status: form.status,
@@ -227,7 +235,11 @@ function DetailsTab({
 
       <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
         <Detail label="Status">{STATUS_LABELS[p.status as ProductStatus]}</Detail>
-        <Detail label="Base price">{formatPrice(p.basePrice, p.vendorCurrencyCode ?? 'NGN')}</Detail>
+        <Detail label="Cost price">{formatPrice(p.costPrice ?? p.basePrice, p.vendorCurrencyCode ?? 'NGN')}</Detail>
+        <Detail label="Commission">
+          {commissionSource(commissionFor({ ...p, categoryIds: product.categoryIds }, rates))}
+        </Detail>
+        <Detail label="Shop price">{formatPrice(p.basePrice, p.vendorCurrencyCode ?? 'NGN')}</Detail>
         <Detail label="Sale price">{p.salePrice ? formatPrice(p.salePrice, p.vendorCurrencyCode ?? 'NGN') : 'None'}</Detail>
         <Detail label="Stock">{p.stockQuantity ?? 0}</Detail>
         <Detail label="Low stock threshold">{p.lowStockThreshold ?? 10}</Detail>
@@ -249,7 +261,7 @@ function DetailsTab({
         title="Edit product"
         className="sm:max-w-2xl"
         footer={
-          <PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name || !form.basePrice} />
+          <PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name || !form.costPrice} />
         }
       >
       <div className="grid gap-4 sm:grid-cols-3">
@@ -290,28 +302,13 @@ function DetailsTab({
             placeholder="Product description..."
           />
         </div>
-        <div className="space-y-1.5">
-          <label className="block text-body font-medium text-foreground">Base Price ({p.vendorCurrencyCode}) *</label>
-          <input
-            type="number"
-            value={form.basePrice}
-            onChange={(e) => setForm({ ...form, basePrice: e.target.value })}
-            step="0.01"
-            min="0"
-            className={inputClass}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="block text-body font-medium text-foreground">Sale Price</label>
-          <input
-            type="number"
-            value={form.salePrice}
-            onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
-            step="0.01"
-            min="0"
-            className={inputClass}
-          />
-        </div>
+        <PriceFields
+          currencyCode={p.vendorCurrencyCode ?? 'NGN'}
+          vendorId={p.vendorId}
+          rates={rates}
+          value={form}
+          onChange={(prices) => setForm((prev) => ({ ...prev, ...prices }))}
+        />
         <div className="space-y-1.5">
           <label className="block text-body font-medium text-foreground">Weight (grams)</label>
           <input

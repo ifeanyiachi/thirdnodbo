@@ -15,6 +15,8 @@ import {
   deleteAdminVendor,
 } from '@/lib/admin-vendors.functions'
 import { COUNTRY_OPTIONS, getCurrencyForCountry } from '@/lib/country'
+import { percentText } from '@/lib/commission'
+import { CommissionField } from '@/components/admin/shop/commission-field'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
@@ -39,6 +41,7 @@ type FormState = {
   contactEmail: string
   contactPhone: string
   notes: string
+  commissionPercent: string
   isActive: boolean
 }
 
@@ -50,6 +53,7 @@ const DEFAULT_FORM: FormState = {
   contactEmail: '',
   contactPhone: '',
   notes: '',
+  commissionPercent: '',
   isActive: true,
 }
 
@@ -93,6 +97,7 @@ function VendorsPage() {
           contactEmail: form.contactEmail || null,
           contactPhone: form.contactPhone || null,
           notes: form.notes || null,
+          commissionPercent: form.commissionPercent || null,
           isActive: form.isActive,
         },
       })
@@ -235,6 +240,11 @@ function VendorsPage() {
                   className={inputClass}
                 />
               </div>
+              <CommissionField
+                value={form.commissionPercent}
+                onChange={(commissionPercent) => setForm({ ...form, commissionPercent })}
+                help="For products with none of their own, or from a category."
+              />
               <div className="sm:col-span-2 space-y-1.5">
                 <label className="block text-body font-medium text-foreground">Notes</label>
                 <textarea
@@ -303,6 +313,7 @@ function VendorsPage() {
                           (c) => c.code === vendor.countryCode,
                         )?.name ?? vendor.countryCode}{' '}
                         &middot; {vendor.currencyCode}
+                        {vendor.commissionPercent && <> &middot; {percentText(vendor.commissionPercent)} commission</>}
                       </p>
                     </div>
 

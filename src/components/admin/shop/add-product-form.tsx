@@ -7,19 +7,16 @@ import {
   type ProductFormState,
   type ProductStatus,
 } from './vendor-detail-constants'
+import { PriceFields } from './price-fields'
+import type { CommissionRates } from '@/lib/commission'
 import { fieldClass } from '@/components/ui/input'
 import { SidePanel, PanelActions } from '@/components/admin/panel'
 
-type Category = {
-  id: string
-  name: string
-}
-
 type AddProductPanelProps = {
   open: boolean
-  vendorName: string
+  vendor: CommissionRates['vendors'][number]
   currencyCode: string
-  categories: Category[]
+  categories: CommissionRates['categories']
   productForm: ProductFormState
   setProductForm: React.Dispatch<React.SetStateAction<ProductFormState>>
   isPending: boolean
@@ -29,7 +26,7 @@ type AddProductPanelProps = {
 
 export function AddProductPanel({
   open,
-  vendorName,
+  vendor,
   currencyCode,
   categories,
   productForm,
@@ -48,7 +45,7 @@ export function AddProductPanel({
       open={open}
       onClose={cancel}
       busy={isPending}
-      title={`Add product to ${vendorName}`}
+      title={`Add product to ${vendor.name}`}
       description={`Prices are in ${currencyCode}, the vendor's currency`}
       className="sm:max-w-2xl"
       footer={
@@ -56,7 +53,7 @@ export function AddProductPanel({
           onCancel={cancel}
           onSave={onSave}
           saving={isPending}
-          disabled={!productForm.name || !productForm.basePrice}
+          disabled={!productForm.name || !productForm.costPrice}
           label="Create product"
         />
       }
@@ -99,40 +96,13 @@ export function AddProductPanel({
             placeholder="Product description..."
           />
         </div>
-        <div className="space-y-1.5">
-          <label className="block text-body font-medium text-foreground">Base Price ({currencyCode}) *</label>
-          <input
-            type="number"
-            className={INPUT_CLASS}
-            value={productForm.basePrice}
-            onChange={(e) =>
-              setProductForm({
-                ...productForm,
-                basePrice: e.target.value,
-              })
-            }
-            placeholder="0.00"
-            step="0.01"
-            min="0"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="block text-body font-medium text-foreground">Sale Price</label>
-          <input
-            type="number"
-            className={INPUT_CLASS}
-            value={productForm.salePrice}
-            onChange={(e) =>
-              setProductForm({
-                ...productForm,
-                salePrice: e.target.value,
-              })
-            }
-            placeholder="0.00"
-            step="0.01"
-            min="0"
-          />
-        </div>
+        <PriceFields
+          currencyCode={currencyCode}
+          vendorId={vendor.id}
+          rates={{ vendors: [vendor], categories }}
+          value={productForm}
+          onChange={(prices) => setProductForm((prev) => ({ ...prev, ...prices }))}
+        />
         <div className="space-y-1.5">
           <label className="block text-body font-medium text-foreground">Weight (grams)</label>
           <input

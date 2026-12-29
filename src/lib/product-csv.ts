@@ -12,8 +12,9 @@ export const PRODUCT_COLUMNS = [
   { key: 'vendor', header: 'Vendor', help: 'Needed for a new product. The vendor’s name, as on the Vendors page.' },
   { key: 'categories', header: 'Categories', help: 'Separate several with a semicolon: Flowers; Gifts > Candles' },
   { key: 'description', header: 'Description', help: 'Plain text.' },
-  { key: 'basePrice', header: 'Base price', help: 'Needed for a new product. In the vendor’s currency, such as 12500.' },
-  { key: 'salePrice', header: 'Sale price', help: 'Empty means no sale.' },
+  { key: 'costPrice', header: 'Cost price', help: 'Needed for a new product. What the vendor charges, in the vendor’s currency, such as 12500.' },
+  { key: 'commissionPercent', header: 'Commission (%)', help: 'Added to the cost price to make the shop price, such as 10. Leave it empty to use the category’s or vendor’s.' },
+  { key: 'salePrice', header: 'Sale price', help: 'What customers pay in a sale. No commission is added. Empty means no sale.' },
   { key: 'stockQuantity', header: 'Stock', help: 'Starts at 0. Leave this column out to keep the stock as it is.' },
   { key: 'lowStockThreshold', header: 'Low stock alert', help: 'Starts at 10.' },
   { key: 'weightGrams', header: 'Weight (g)', help: 'A whole number.' },
@@ -36,6 +37,9 @@ export function productsToCsv(products: Record<ProductColumn, string>[]): string
   return toCsv([PRODUCT_COLUMNS.map((c) => c.header), ...products.map((p) => PRODUCT_COLUMN_KEYS.map((key) => p[key]))])
 }
 
+/** Headings from older files. */
+const OLD_HEADINGS: Record<string, ProductColumn> = { baseprice: 'costPrice' }
+
 const plain = (heading: string) => heading.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** Throws what is wrong with the file as a whole. Problems in single rows are the server's to find. */
@@ -45,7 +49,7 @@ export function readProductsCsv(text: string): { rows: ImportRow[]; ignored: str
   if (unclosedQuote) throw new Error('A quote (") in this file is never closed, so its rows can’t be told apart')
 
   const headings = all[0]!.map((h) => h.trim())
-  const columns = headings.map((h) => PRODUCT_COLUMNS.find((c) => plain(c.header) === plain(h))?.key)
+  const columns = headings.map((h) => PRODUCT_COLUMNS.find((c) => plain(c.header) === plain(h))?.key ?? OLD_HEADINGS[plain(h)])
   const known = columns.filter((c) => c !== undefined)
   if (!known.includes('name') && !known.includes('sku') && !known.includes('id')) {
     throw new Error('The first row must hold the template’s headings, with at least Name, SKU or ID')

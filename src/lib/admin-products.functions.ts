@@ -4,6 +4,7 @@ import { z } from 'zod/v4'
 import { requireAdmin } from './admin-session'
 import { checked, filter, offset, search } from './input'
 import { changes, logAdminAction } from './admin-log'
+import { COMMISSION_PERCENT, COST_PRICE, rateToField } from './commission'
 import { db } from './db'
 import { withTransaction } from './db/transaction'
 import {
@@ -16,8 +17,9 @@ import {
   productStatusEnum,
 } from './db/schema'
 import { MAX_IMPORT_ROWS, PRODUCT_COLUMN_KEYS, type ProductColumn } from './product-csv'
-import { STATUS_NAMES, categoryPaths, checkImport, groupBy, runImport } from './services/product-import'
-import { escapeLike } from './utils'
+import { STATUS_NAMES, categoryPaths, checkImport, runImport } from './services/product-import'
+import { repriceProducts } from './services/shop-prices'
+import { escapeLike, groupBy } from './utils'
 
 type ProductStatus = 'draft' | 'active' | 'out_of_stock' | 'archived'
 
@@ -136,7 +138,10 @@ export const getAdminProduct = createServerFn({ method: 'GET' })
         vendorName: vendors.name,
         vendorCountryCode: vendors.countryCode,
         vendorCurrencyCode: vendors.currencyCode,
+        vendorCommissionPercent: vendors.commissionPercent,
         basePrice: products.basePrice,
+        costPrice: products.costPrice,
+        commissionPercent: products.commissionPercent,
         salePrice: products.salePrice,
         weightGrams: products.weightGrams,
         widthCm: products.widthCm,
@@ -192,7 +197,8 @@ const upsertProductSchema = z.object({
   slug: z.string().min(1).max(255),
   sku: z.string().max(100).nullable().optional(),
   vendorId: z.uuid(),
-  basePrice: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  costPrice: z.string().regex(COST_PRICE),
+  commissionPercent: z.string().regex(COMMISSION_PERCENT).nullable().optional(),
   salePrice: z.string().regex(/^\d+(\.\d{1,2})?$/).nullable().optional(),
   weightGrams: z.int().min(0).nullable().optional(),
   widthCm: z.string().nullable().optional(),
@@ -229,7 +235,8 @@ export const upsertAdminProduct = createServerFn({ method: 'POST' })
             slug: productData.slug,
             sku: productData.sku ?? null,
             vendorId: productData.vendorId,
-            basePrice: productData.basePrice,
+            costPrice: productData.costPrice,
+            commissionPercent: productData.commissionPercent ?? null,
             salePrice: productData.salePrice ?? null,
             weightGrams: productData.weightGrams ?? null,
             widthCm: productData.widthCm ?? null,
@@ -255,7 +262,10 @@ export const upsertAdminProduct = createServerFn({ method: 'POST' })
             slug: productData.slug,
             sku: productData.sku ?? null,
             vendorId: productData.vendorId,
-            basePrice: productData.basePrice,
+            // The commission is added below, once the categories are saved.
+            basePrice: productData.costPrice,
+            costPrice: productData.costPrice,
+            commissionPercent: productData.commissionPercent ?? null,
             salePrice: productData.salePrice ?? null,
             weightGrams: productData.weightGrams ?? null,
             widthCm: productData.widthCm ?? null,
@@ -287,6 +297,9 @@ export const upsertAdminProduct = createServerFn({ method: 'POST' })
           )
         }
       }
+
+      const [price] = await repriceProducts(tx, [productId])
+      if (data.id && price) changed.basePrice = { from: price.from, to: price.to }
 
       return { id: productId, changed }
     })
@@ -337,7 +350,8 @@ export const getProductsForExport = createServerFn({ method: 'GET' })
         vendor: vendor ?? '',
         categories: (categoriesOf.get(p.id) ?? []).map((a) => paths.get(a.categoryId)).filter(Boolean).sort().join('; '),
         description: p.description ?? '',
-        basePrice: p.basePrice,
+        costPrice: p.costPrice ?? p.basePrice,
+        commissionPercent: rateToField(p.commissionPercent),
         salePrice: p.salePrice ?? '',
         stockQuantity: String(p.stockQuantity ?? 0),
         lowStockThreshold: String(p.lowStockThreshold ?? 10),
