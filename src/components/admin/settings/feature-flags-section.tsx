@@ -31,14 +31,14 @@ export function FeatureFlagsSection({ items }: { items: FlagRow[] }) {
   return (
     <div>
       <div className="mb-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {enabledCount} of {items.length} flag{items.length !== 1 ? 's' : ''} enabled.
           Toggle features on or off instantly.
         </p>
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border py-12 text-center text-body text-muted-foreground">
           No feature flags found. Run the seed script to populate defaults.
         </div>
       ) : (
@@ -50,18 +50,18 @@ export function FeatureFlagsSection({ items }: { items: FlagRow[] }) {
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <p className="font-mono text-sm font-medium text-foreground">
+                  <p className="font-mono text-body font-medium text-foreground">
                     {flag.key}
                   </p>
                   <Badge
                     variant={flag.enabled ? 'secondary' : 'outline'}
-                    className="text-[10px]"
+                    className="text-micro"
                   >
                     {flag.enabled ? 'On' : 'Off'}
                   </Badge>
                 </div>
                 {flag.description && (
-                  <p className="mt-0.5 text-xs text-muted-foreground">
+                  <p className="mt-0.5 text-caption text-muted-foreground">
                     {flag.description}
                   </p>
                 )}

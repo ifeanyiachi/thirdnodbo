@@ -52,10 +52,10 @@ export function SuccessHeadingsSection({ initialHeadings }: { initialHeadings: s
   return (
     <div>
       <div className="mb-4">
-        <h3 className="text-sm font-semibold text-foreground">
+        <h3 className="text-body font-semibold text-foreground">
           Success Headings
         </h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">
+        <p className="mt-0.5 text-caption text-muted-foreground">
           These headings are randomly shown on the success modal after a nod is sent. Max 20.
         </p>
       </div>
@@ -63,7 +63,7 @@ export function SuccessHeadingsSection({ initialHeadings }: { initialHeadings: s
       <div className="space-y-2">
         {headings.map((heading, index) => (
           <div key={index} className="flex items-center gap-2">
-            <span className="w-6 shrink-0 text-right text-xs text-muted-foreground">
+            <span className="w-6 shrink-0 text-right text-caption text-muted-foreground">
               {index + 1}.
             </span>
             <input
@@ -86,7 +86,7 @@ export function SuccessHeadingsSection({ initialHeadings }: { initialHeadings: s
       </div>
 
       {headings.length === 0 && (
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-body text-muted-foreground">
           No headings configured. A default will be used.
         </p>
       )}
@@ -118,11 +118,11 @@ export function SuccessHeadingsSection({ initialHeadings }: { initialHeadings: s
           )}
         </Button>
         {error && (
-          <span className="text-xs text-destructive">{error}</span>
+          <span className="text-caption text-destructive">{error}</span>
         )}
       </div>
 
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-3 text-caption text-muted-foreground">
         {headings.length}/20 headings
       </p>
     </div>

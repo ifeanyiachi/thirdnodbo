@@ -79,8 +79,8 @@ export function ErrorScreen({ error: thrown, reset }: Pick<ErrorComponentProps, 
       <div className="mx-auto max-w-md text-center">
         <Illustration className="mx-auto" />
 
-        <h1 className="mt-5 text-lg font-semibold text-foreground">{config.heading}</h1>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-balance text-muted-foreground">
+        <h1 className="mt-5 text-title-sm text-foreground">{config.heading}</h1>
+        <p className="mx-auto mt-2 max-w-sm text-body text-balance text-muted-foreground">
           {config.body}
         </p>
 
@@ -109,7 +109,7 @@ export function ErrorScreen({ error: thrown, reset }: Pick<ErrorComponentProps, 
             <button
               type="button"
               onClick={() => setShowDetails(!showDetails)}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground/50 hover:text-muted-foreground"
+              className="inline-flex items-center gap-1 text-caption text-muted-foreground/50 hover:text-muted-foreground"
             >
               <ChevronDown
                 className={cn('size-3 transition-transform', showDetails && 'rotate-180')}
@@ -117,7 +117,7 @@ export function ErrorScreen({ error: thrown, reset }: Pick<ErrorComponentProps, 
               Technical details
             </button>
             {showDetails && (
-              <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-3 text-left text-xs text-muted-foreground/70">
+              <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-3 text-left text-caption text-muted-foreground/70">
                 {error?.stack || error?.message || 'Unknown error'}
               </pre>
             )}

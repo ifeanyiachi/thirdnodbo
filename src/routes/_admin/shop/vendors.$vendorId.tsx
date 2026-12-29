@@ -1,15 +1,6 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import {
-  ArrowLeft,
-  Plus,
-  Package,
-  Pencil,
-  Eye,
-  EyeOff,
-  CheckSquare,
-  X,
-} from 'lucide-react'
+import { ArrowLeft, Plus, Package, Pencil, CheckSquare, X } from 'lucide-react'
 import {
   getAdminVendorDetail,
   getAdminVendors,
@@ -23,15 +14,18 @@ import {
   bulkDeleteAdminProducts,
   addAdminProductImage,
 } from '@/lib/admin-products.functions'
+import { newSlug } from '@/lib/utils'
 import { COUNTRY_OPTIONS } from '@/lib/country'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DEFAULT_PRODUCT_FORM, type ProductFormState } from '@/components/admin/shop/vendor-detail-constants'
-import { VendorEditForm } from '@/components/admin/shop/vendor-edit-form'
-import { AddProductForm } from '@/components/admin/shop/add-product-form'
+import { VendorEditPanel } from '@/components/admin/shop/vendor-edit-form'
+import { AddProductPanel } from '@/components/admin/shop/add-product-form'
 import { BulkActionBar } from '@/components/admin/shop/bulk-action-bar'
 import { ProductRow } from '@/components/admin/shop/product-row'
 import { RequireRole } from '@/components/admin/require-role'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/shop/vendors/$vendorId')({
   loader: async ({ params }) => {
@@ -44,6 +38,19 @@ export const Route = createFileRoute('/_admin/shop/vendors/$vendorId')({
   },
   component: VendorDetailPage,
 })
+
+function toVendorForm(v: ReturnType<typeof Route.useLoaderData>['vendor']['vendor']) {
+  return {
+    name: v.name,
+    countryCode: v.countryCode,
+    currencyCode: v.currencyCode,
+    contactName: v.contactName ?? '',
+    contactEmail: v.contactEmail ?? '',
+    contactPhone: v.contactPhone ?? '',
+    notes: v.notes ?? '',
+    isActive: v.isActive ?? true,
+  }
+}
 
 function VendorDetailPage() {
   const { vendor, categories, vendors } = Route.useLoaderData()
@@ -62,16 +69,7 @@ function VendorDetailPage() {
   const [bulkAction, setBulkAction] = useState<'transfer' | 'delete' | null>(null)
   const [bulkTargetVendorId, setBulkTargetVendorId] = useState('')
 
-  const [vendorForm, setVendorForm] = useState({
-    name: vendor.vendor.name,
-    countryCode: vendor.vendor.countryCode,
-    currencyCode: vendor.vendor.currencyCode,
-    contactName: vendor.vendor.contactName ?? '',
-    contactEmail: vendor.vendor.contactEmail ?? '',
-    contactPhone: vendor.vendor.contactPhone ?? '',
-    notes: vendor.vendor.notes ?? '',
-    isActive: vendor.vendor.isActive ?? true,
-  })
+  const [vendorForm, setVendorForm] = useState(() => toVendorForm(vendor.vendor))
 
   const v = vendor.vendor
   const countryName =
@@ -80,6 +78,12 @@ function VendorDetailPage() {
 
   const otherVendors = vendors.filter((ov) => ov.id !== v.id)
 
+  // Starts from what is saved, so changes that were cancelled don't come back.
+  function openEditVendor() {
+    setVendorForm(toVendorForm(v))
+    setIsEditingVendor(true)
+  }
+
   async function handleSaveProduct() {
     if (!productForm.name.trim() || !productForm.basePrice.trim()) return
     setIsPending(true)
@@ -87,6 +91,7 @@ function VendorDetailPage() {
       const result = await upsertAdminProduct({
         data: {
           name: productForm.name,
+          slug: newSlug(productForm.name),
           description: productForm.description || null,
           sku: productForm.sku || null,
           vendorId: v.id,
@@ -115,6 +120,8 @@ function VendorDetailPage() {
       await router.invalidate()
       setIsAddingProduct(false)
       setProductForm(DEFAULT_PRODUCT_FORM)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save product')
     } finally {
       setIsPending(false)
     }
@@ -150,6 +157,8 @@ function VendorDetailPage() {
       })
       await router.invalidate()
       setIsEditingVendor(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save vendor')
     } finally {
       setIsPending(false)
     }
@@ -226,71 +235,59 @@ function VendorDetailPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <Link
-          to="/shop/vendors"
-          className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-3" />
-          Vendors
-        </Link>
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+    <Page>
+      <PageHeader
+        back={
+          <Link to="/shop/vendors" className="inline-flex items-center gap-1.5 hover:text-foreground">
+            <ArrowLeft className="size-3.5" />
+            Vendors
+          </Link>
+        }
+        title={
+          <>
             {v.name}
-          </h1>
-          <Badge variant="outline" className="text-xs">
-            {countryName}
-          </Badge>
-          <Badge variant="outline" className="text-xs">
-            {v.currencyCode}
-          </Badge>
-          {v.isActive ? (
-            <span className="flex items-center gap-1 text-xs text-emerald-600">
-              <Eye className="size-3" />
-              Active
-            </span>
-          ) : (
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <EyeOff className="size-3" />
-              Inactive
-            </span>
-          )}
-        </div>
-      </div>
+            <Badge variant={v.isActive ? 'success' : 'count'} shape="pill" className="tracking-normal">
+              {v.isActive ? 'Active' : 'Inactive'}
+            </Badge>
+          </>
+        }
+        description={`${countryName} · ${v.currencyCode}`}
+        actions={
+          <RequireRole>
+            <Button variant="outline" onClick={openEditVendor}>
+              <Pencil />
+              Edit vendor
+            </Button>
+          </RequireRole>
+        }
+      />
 
-      <div className="flex-1 px-8 py-6 space-y-6">
+      <VendorEditPanel
+        open={isEditingVendor}
+        vendorForm={vendorForm}
+        setVendorForm={setVendorForm}
+        vendorIsActive={v.isActive ?? true}
+        isPending={isPending}
+        onSave={handleSaveVendor}
+        onCancel={() => setIsEditingVendor(false)}
+      />
+
+      <AddProductPanel
+        open={isAddingProduct}
+        vendorName={v.name}
+        currencyCode={v.currencyCode}
+        categories={categories}
+        productForm={productForm}
+        setProductForm={setProductForm}
+        isPending={isPending}
+        onSave={handleSaveProduct}
+        onCancel={() => setIsAddingProduct(false)}
+      />
+
+      <div className="mt-6 space-y-6">
         <div className="rounded-xl border border-border bg-card p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-foreground">
-              Vendor Details
-            </h2>
-            {!isEditingVendor && (
-              <RequireRole>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsEditingVendor(true)}
-                  className="gap-1.5"
-                >
-                  <Pencil className="size-3" />
-                  Edit
-                </Button>
-              </RequireRole>
-            )}
-          </div>
-
-          {isEditingVendor ? (
-            <VendorEditForm
-              vendorForm={vendorForm}
-              setVendorForm={setVendorForm}
-              vendorIsActive={v.isActive ?? true}
-              isPending={isPending}
-              onSave={handleSaveVendor}
-              onCancel={() => setIsEditingVendor(false)}
-            />
-          ) : (
-            <div className="grid grid-cols-3 gap-4 text-sm">
+          <h2 className="mb-4 text-title-sm text-foreground">Contact details</h2>
+            <div className="grid gap-4 text-body sm:grid-cols-3">
               <div>
                 <p className="text-muted-foreground">Contact</p>
                 <p className="text-foreground">
@@ -310,21 +307,19 @@ function VendorDetailPage() {
                 </p>
               </div>
               {v.notes && (
-                <div className="col-span-3">
+                <div className="sm:col-span-3">
                   <p className="text-muted-foreground">Notes</p>
                   <p className="text-foreground">{v.notes}</p>
                 </div>
               )}
             </div>
-          )}
         </div>
 
         <div>
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-title-sm text-foreground">
               Products ({vendor.products.length})
             </h2>
-            {!isAddingProduct && (
               <RequireRole>
                 <div className="flex items-center gap-2">
                   {vendor.products.length > 0 && !bulkMode && (
@@ -350,7 +345,7 @@ function VendorDetailPage() {
                     </Button>
                   )}
                   {!bulkMode && (
-                    <Button
+                    <Button variant="brand"
                       size="sm"
                       onClick={() => setIsAddingProduct(true)}
                       className="gap-1.5"
@@ -361,7 +356,6 @@ function VendorDetailPage() {
                   )}
                 </div>
               </RequireRole>
-            )}
           </div>
 
           {bulkMode && selectedIds.size > 0 && (
@@ -378,39 +372,19 @@ function VendorDetailPage() {
             />
           )}
 
-          {isAddingProduct && (
-            <AddProductForm
-              vendorName={v.name}
-              currencyCode={v.currencyCode}
-              categories={categories}
-              productForm={productForm}
-              setProductForm={setProductForm}
-              isPending={isPending}
-              onSave={handleSaveProduct}
-              onCancel={() => setIsAddingProduct(false)}
-            />
-          )}
-
-          {vendor.products.length === 0 && !isAddingProduct ? (
-            <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-              <div className="text-center">
-                <Package className="mx-auto mb-1 size-5 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">
-                  No products yet
-                </p>
-              </div>
-            </div>
+          {vendor.products.length === 0 ? (
+            <EmptyState icon={Package} title="No products yet" />
           ) : (
-            <div className="rounded-xl border border-border bg-card divide-y divide-border">
+            <div className="divide-y divide-border relative overflow-x-auto rounded-xl border border-border bg-card">
               {bulkMode && vendor.products.length > 1 && (
                 <div className="flex items-center gap-3 px-5 py-2 bg-muted/20">
                   <input
                     type="checkbox"
                     checked={selectedIds.size === vendor.products.length}
                     onChange={toggleAll}
-                    className="rounded border-border"
+                    className="size-4 accent-brand"
                   />
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-caption text-muted-foreground">
                     {selectedIds.size === vendor.products.length ? 'Deselect all' : 'Select all'}
                   </span>
                 </div>
@@ -438,6 +412,6 @@ function VendorDetailPage() {
           )}
         </div>
       </div>
-    </div>
+    </Page>
   )
 }

@@ -67,8 +67,8 @@ export function VisibilitySection({
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-1 text-sm font-semibold text-foreground">Placement Visibility</h3>
-        <p className="mb-5 text-xs text-muted-foreground">
+        <h3 className="mb-1 text-body font-semibold text-foreground">Placement Visibility</h3>
+        <p className="mb-5 text-caption text-muted-foreground">
           Control where the AI chat widget appears across the platform
         </p>
 
@@ -77,8 +77,8 @@ export function VisibilitySection({
             <div key={key} className="rounded-lg border border-border px-4 py-3.5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-foreground">{label}</p>
-                  <p className="text-xs text-muted-foreground">{description}</p>
+                  <p className="text-body font-medium text-foreground">{label}</p>
+                  <p className="text-caption text-muted-foreground">{description}</p>
                 </div>
                 <ToggleField
                   label=""
@@ -101,7 +101,7 @@ export function VisibilitySection({
       </div>
 
       <div className="flex items-center gap-3">
-        <Button onClick={handleSave} disabled={isPending}>
+        <Button variant="brand" onClick={handleSave} disabled={isPending}>
           {isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {isPending ? 'Saving...' : 'Save Visibility'}
         </Button>

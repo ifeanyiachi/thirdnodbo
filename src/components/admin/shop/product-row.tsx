@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { type ProductStatus, STATUS_LABELS, STATUS_COLORS } from './vendor-detail-constants'
 import { RequireRole } from '@/components/admin/require-role'
+import { filterClass } from '@/components/ui/input'
 
 type Product = {
   id: string
@@ -88,7 +89,7 @@ export const ProductRow = memo(function ProductRow({
           checked={isSelected}
           onChange={() => onToggleSelected(product.id)}
           onClick={(e) => e.stopPropagation()}
-          className="rounded border-border"
+          className="size-4 accent-brand"
         />
       )}
 
@@ -108,7 +109,7 @@ export const ProductRow = memo(function ProductRow({
 
       <div className="min-w-0 flex-1">
         {bulkMode ? (
-          <span className="text-sm font-medium text-foreground">
+          <span className="text-body font-medium text-foreground">
             {product.name}
           </span>
         ) : (
@@ -116,21 +117,21 @@ export const ProductRow = memo(function ProductRow({
             to="/shop/products/$productId"
             params={{ productId: product.id }}
             search={{ fromVendor: vendorId }}
-            className="text-sm font-medium text-foreground hover:underline"
+            className="text-body font-medium text-foreground hover:underline"
           >
             {product.name}
           </Link>
         )}
         <div className="flex items-center gap-2 mt-0.5">
           {product.sku && (
-            <span className="text-xs text-muted-foreground">
+            <span className="text-caption text-muted-foreground">
               {product.sku}
             </span>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-2 text-sm tabular-nums text-foreground">
+      <div className="flex items-center gap-2 text-body tabular-nums text-foreground">
         {product.salePrice ? (
           <>
             <span className="text-muted-foreground line-through">
@@ -150,11 +151,11 @@ export const ProductRow = memo(function ProductRow({
       <div className="w-16 text-center">
         <span
           className={cn(
-            'text-xs tabular-nums',
+            'text-caption tabular-nums',
             (product.stockQuantity ?? 0) <= 0
-              ? 'text-red-600 font-medium'
+              ? 'text-destructive-strong font-medium'
               : (product.stockQuantity ?? 0) <= 10
-                ? 'text-amber-600'
+                ? 'text-warning-strong'
                 : 'text-muted-foreground',
           )}
         >
@@ -164,7 +165,7 @@ export const ProductRow = memo(function ProductRow({
 
       <Badge
         className={cn(
-          'text-[10px] font-medium',
+          'text-micro font-medium',
           STATUS_COLORS[status],
         )}
       >
@@ -172,7 +173,7 @@ export const ProductRow = memo(function ProductRow({
       </Badge>
 
       {product.isFeatured && (
-        <Star className="size-3.5 fill-amber-400 text-amber-400" />
+        <Star className="size-3.5 fill-warning text-warning" />
       )}
 
       {!bulkMode && (
@@ -187,7 +188,7 @@ export const ProductRow = memo(function ProductRow({
                     targetVendorId: e.target.value,
                   })
                 }
-                className="h-7 rounded border border-border bg-background px-2 text-xs"
+                className={filterClass}
               >
                 <option value="">Select vendor</option>
                 {otherVendors.map((v) => (
@@ -203,7 +204,7 @@ export const ProductRow = memo(function ProductRow({
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs"
+                className="h-7 text-caption"
                 onClick={onTransfer}
                 disabled={
                   isPending || !transferState.targetVendorId
@@ -214,34 +215,34 @@ export const ProductRow = memo(function ProductRow({
               <button
                 type="button"
                 onClick={() => setTransferState(null)}
-                className="text-xs text-muted-foreground hover:underline"
+                className="text-caption text-muted-foreground hover:underline"
               >
                 Cancel
               </button>
             </div>
           ) : confirmDeleteId === product.id ? (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-destructive">
+              <span className="text-caption text-destructive">
                 Delete?
               </span>
               <button
                 type="button"
                 onClick={() => onDelete(product.id)}
                 disabled={isPending}
-                className="text-xs font-semibold text-destructive hover:underline"
+                className="text-caption font-semibold text-destructive hover:underline"
               >
                 Yes
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDeleteId(null)}
-                className="text-xs text-muted-foreground hover:underline"
+                className="text-caption text-muted-foreground hover:underline"
               >
                 No
               </button>
             </div>
           ) : (
-            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="flex gap-1 ">
               <RequireRole>
                 <button
                   type="button"

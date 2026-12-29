@@ -1,7 +1,9 @@
+import { fieldClass } from '@/components/ui/input'
+
 export type ProductStatus = 'draft' | 'active' | 'out_of_stock' | 'archived'
 
 export const INPUT_CLASS =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 export const STATUS_LABELS: Record<ProductStatus, string> = {
   draft: 'Draft',
@@ -12,9 +14,9 @@ export const STATUS_LABELS: Record<ProductStatus, string> = {
 
 export const STATUS_COLORS: Record<ProductStatus, string> = {
   draft: 'bg-muted text-muted-foreground',
-  active: 'bg-emerald-100 text-emerald-700',
-  out_of_stock: 'bg-amber-100 text-amber-700',
-  archived: 'bg-red-100 text-red-700',
+  active: 'bg-success-soft text-success-strong',
+  out_of_stock: 'bg-warning-soft text-warning-strong',
+  archived: 'bg-destructive-soft text-destructive-strong',
 }
 
 export type ProductFormState = {

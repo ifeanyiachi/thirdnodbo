@@ -13,6 +13,7 @@ import { SmtpSection } from '@/components/admin/settings/smtp-section'
 import { TemplatesSection } from '@/components/admin/settings/templates-section'
 import { useHasRole } from '@/components/admin/require-role'
 import { requirePageRole } from '@/lib/page-role'
+import { Page, PageHeader } from '@/components/admin/page'
 
 export const Route = createFileRoute('/_admin/settings')({
   beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
@@ -33,19 +34,15 @@ function SettingsPage() {
   const isSuperAdmin = useHasRole('super_admin')
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          System Configuration
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Manage platform settings, feature flags, and email delivery
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Settings"
+        description="Manage platform settings, feature flags, and email delivery"
+      />
 
-      <div className="flex-1 px-8 py-6">
+      <div className="mt-6">
         <Tabs defaultValue="settings">
-          <TabsList className="mb-6">
+          <TabsList variant="line">
             <TabsTrigger value="settings">
               <SlidersHorizontal className="mr-1.5 size-3.5" />
               Platform Settings
@@ -86,6 +83,6 @@ function SettingsPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </div>
+    </Page>
   )
 }

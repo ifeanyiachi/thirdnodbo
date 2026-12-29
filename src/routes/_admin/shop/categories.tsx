@@ -18,9 +18,13 @@ import { ImageUploader } from '@/components/admin/image-uploader'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
+import { fieldClass } from '@/components/ui/input'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
+import { Modal, PanelActions, PanelError } from '@/components/admin/panel'
+import { toast } from '@/components/ui/sonner'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 export const Route = createFileRoute('/_admin/shop/categories')({
   loader: () => getAdminCategories(),
@@ -91,6 +95,7 @@ function CategoriesPage() {
     setIsAdding(false)
     setEditItem(null)
     setNameError('')
+    setSaveError('')
   }
 
   async function handleSave() {
@@ -134,32 +139,39 @@ function CategoriesPage() {
       await router.invalidate()
       setConfirmDeleteId(null)
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Failed to delete category')
+      toast.error(err instanceof Error ? err.message : 'Failed to delete category')
     } finally {
       setIsPending(false)
     }
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Categories
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Organize products into browsable categories
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Categories"
+        count={categories.length}
+        description="Organize products into browsable categories"
+        actions={
+          <RequireRole>
+            <Button variant="brand" onClick={() => openAdd()}>
+              <Plus />
+              Add category
+            </Button>
+          </RequireRole>
+        }
+      />
 
-      <div className="flex-1 px-8 py-6">
-        {isAdding && (
-          <div className="mb-6 rounded-xl border border-border bg-card p-6">
-            <h3 className="mb-4 text-sm font-semibold text-foreground">
-              {editItem ? 'Edit Category' : 'Add Category'}
-            </h3>
-            <div className="grid grid-cols-2 gap-4">
+      <Modal
+        open={isAdding}
+        onClose={cancel}
+        busy={isPending}
+        title={editItem ? 'Edit category' : 'Add category'}
+        footer={<PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name} />}
+      >
+        <PanelError>{saveError}</PanelError>
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Name *</label>
+                <label className="block text-body font-medium text-foreground">Name *</label>
                 <input
                   type="text"
                   value={form.name}
@@ -171,17 +183,17 @@ function CategoriesPage() {
                   className={cn(inputClass, nameError && 'border-destructive')}
                 />
                 {nameError && (
-                  <p className="text-xs text-destructive">{nameError}</p>
+                  <p className="text-caption text-destructive">{nameError}</p>
                 )}
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Parent Category</label>
+                <label className="block text-body font-medium text-foreground">Parent Category</label>
                 <select
                   value={form.parentId}
                   onChange={(e) =>
                     setForm({ ...form, parentId: e.target.value })
                   }
-                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                  className={fieldClass}
                 >
                   <option value="">None (top-level)</option>
                   {topLevel
@@ -193,8 +205,8 @@ function CategoriesPage() {
                     ))}
                 </select>
               </div>
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Description</label>
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="block text-body font-medium text-foreground">Description</label>
                 <input
                   type="text"
                   value={form.description}
@@ -212,7 +224,7 @@ function CategoriesPage() {
                 folder="categories"
               />
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Display Order</label>
+                <label className="block text-body font-medium text-foreground">Display Order</label>
                 <input
                   type="number"
                   value={form.displayOrder}
@@ -223,62 +235,22 @@ function CategoriesPage() {
                 />
               </div>
             </div>
-            <div className="mt-4 flex items-center justify-between">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) =>
-                    setForm({ ...form, isActive: e.target.checked })
-                  }
-                  className="rounded border-border"
-                />
-                <span className="text-sm text-foreground">Active</span>
-              </label>
-              {saveError && (
-                <p className="text-xs text-destructive">{saveError}</p>
-              )}
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={cancel} disabled={isPending}>
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleSave}
-                  disabled={isPending || !form.name}
-                >
-                  {isPending ? 'Saving…' : 'Save'}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
+        <label className="mt-4 flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={form.isActive}
+            onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+            className="size-4 accent-brand"
+          />
+          <span className="text-body text-foreground">Active</span>
+        </label>
+      </Modal>
 
-        <div className="mb-4 flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            {categories.length}{' '}
-            {categories.length === 1 ? 'category' : 'categories'}
-          </p>
-          {!isAdding && (
-            <RequireRole>
-              <Button size="sm" onClick={() => openAdd()} className="gap-1.5">
-                <Plus className="size-3.5" />
-                Add category
-              </Button>
-            </RequireRole>
-          )}
-        </div>
-
-        {categories.length === 0 && !isAdding ? (
-          <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-            <div className="text-center">
-              <FolderTree className="mx-auto mb-1 size-5 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">
-                No categories yet
-              </p>
-            </div>
-          </div>
+      <div>
+        {categories.length === 0 ? (
+          <EmptyState icon={FolderTree} title="No categories yet" />
         ) : (
-          <div className="rounded-xl border border-border bg-card divide-y divide-border">
+          <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
             {topLevel.map((cat) => (
               <CategoryRow
                 key={cat.id}
@@ -297,7 +269,7 @@ function CategoriesPage() {
           </div>
         )}
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -347,44 +319,44 @@ function CategoryRow({
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">{category.name}</p>
+          <p className="text-body font-medium text-foreground">{category.name}</p>
           {category.description && (
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-caption text-muted-foreground">
               {category.description}
             </p>
           )}
         </div>
 
         {category.isActive ? (
-          <Eye className="size-3.5 text-emerald-500" />
+          <Eye className="size-3.5 text-success" />
         ) : (
           <EyeOff className="size-3.5 text-muted-foreground/40" />
         )}
 
         {confirmDeleteId === category.id ? (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-destructive">
+            <span className="text-caption text-destructive">
               Delete{children.length > 0 ? ` + ${children.length} sub` : ''}?
             </span>
             <button
               type="button"
               onClick={() => onConfirmDelete(category.id)}
               disabled={isPending}
-              className="text-xs font-semibold text-destructive hover:underline"
+              className="text-caption font-semibold text-destructive hover:underline"
             >
               Yes
             </button>
             <button
               type="button"
               onClick={onCancelDelete}
-              className="text-xs text-muted-foreground hover:underline"
+              className="text-caption text-muted-foreground hover:underline"
             >
               No
             </button>
           </div>
         ) : (
           <RequireRole>
-            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="flex gap-1 ">
               {depth === 0 && (
                 <button
                   type="button"

@@ -14,6 +14,8 @@ import { ToggleField } from '@/components/admin/toggle-field'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { inputClass, Empty } from './content-helpers'
+import { SidePanel, PanelActions, PanelError } from '@/components/admin/panel'
+import { chipVariants } from '@/components/ui/chip'
 
 type CoverDesign = Awaited<ReturnType<typeof getAdminContentData>>['coverDesigns'][number]
 
@@ -164,29 +166,30 @@ export function GroupCoverSection({ items }: { items: CoverDesign[] }) {
     <div>
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             Covers shown on group cards. Patterns are rendered by the main app; image covers can be uploaded here.
           </p>
-          <p className="mt-1 text-xs text-muted-foreground/70">
+          <p className="mt-1 text-caption text-muted-foreground/70">
             {items.length} {items.length === 1 ? 'cover' : 'covers'} · changes apply to new cover selections
           </p>
         </div>
-        {!isAdding && (
-          <Button size="sm" onClick={openAdd} className="shrink-0 gap-1.5">
-            <Plus className="size-3.5" />
-            Add cover
-          </Button>
-        )}
+        <Button variant="brand" onClick={openAdd}>
+          <Plus />
+          Add cover
+        </Button>
       </div>
 
-      {isAdding && (
-        <div className="mb-6 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-4 text-sm font-semibold text-foreground">
-            {editing ? 'Edit cover' : 'Add cover'}
-          </h3>
+      <SidePanel
+        open={isAdding}
+        onClose={cancel}
+        busy={pending}
+        title={editing ? 'Edit cover' : 'Add cover'}
+        footer={<PanelActions onCancel={cancel} onSave={save} saving={pending} />}
+      >
+        <PanelError>{error}</PanelError>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="cover-name">Name *</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="cover-name">Name *</label>
               <input
                 id="cover-name"
                 value={form.name}
@@ -197,7 +200,7 @@ export function GroupCoverSection({ items }: { items: CoverDesign[] }) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="cover-order">Display order</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="cover-order">Display order</label>
               <input
                 id="cover-order"
                 type="number"
@@ -209,7 +212,7 @@ export function GroupCoverSection({ items }: { items: CoverDesign[] }) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="cover-pattern">Design source</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="cover-pattern">Design source</label>
               <select
                 id="cover-pattern"
                 value={form.pattern}
@@ -224,7 +227,7 @@ export function GroupCoverSection({ items }: { items: CoverDesign[] }) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="cover-accent">Accent colour</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="cover-accent">Accent colour</label>
               <div className="flex gap-2">
                 <input
                   id="cover-accent"
@@ -253,7 +256,7 @@ export function GroupCoverSection({ items }: { items: CoverDesign[] }) {
             )}
 
             <div className="space-y-2 md:col-span-2">
-              <p className="text-sm font-medium text-foreground">Recommended for</p>
+              <p className="text-body font-medium text-foreground">Recommended for</p>
               <div className="flex flex-wrap gap-2">
                 {OCCASION_OPTIONS.map((occasion) => {
                   const selected = form.occasions.includes(occasion.key)
@@ -262,9 +265,8 @@ export function GroupCoverSection({ items }: { items: CoverDesign[] }) {
                       key={occasion.key}
                       type="button"
                       onClick={() => toggleOccasion(occasion.key)}
-                      className={selected
-                        ? 'rounded-full border border-foreground bg-foreground px-3 py-1.5 text-xs font-medium text-background'
-                        : 'rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:border-foreground/40 hover:text-foreground'}
+                      aria-pressed={selected}
+                      className={chipVariants({ selected })}
                     >
                       {occasion.label}
                     </button>
@@ -274,19 +276,12 @@ export function GroupCoverSection({ items }: { items: CoverDesign[] }) {
             </div>
           </div>
 
-          {error && <p className="mt-4 text-xs text-destructive" role="alert">{error}</p>}
-
-          <div className="mt-5 flex items-center justify-between gap-4">
+          <div className="mt-5">
             <ToggleField label="Active" checked={form.isActive} onChange={(isActive) => setForm({ ...form, isActive })} />
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={cancel} disabled={pending}>Cancel</Button>
-              <Button onClick={save} disabled={pending}>{pending ? 'Saving…' : 'Save cover'}</Button>
-            </div>
           </div>
-        </div>
-      )}
+      </SidePanel>
 
-      {items.length === 0 && !isAdding ? (
+      {items.length === 0 ? (
         <Empty label="No group cover designs yet" />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -361,8 +356,8 @@ function CoverCard({
     <div className="group relative overflow-hidden rounded-xl border border-border bg-card">
       <div className="relative flex h-36 items-center justify-center overflow-hidden p-5" style={previewStyle(item)}>
         <div className="relative rounded-xl bg-white/75 px-5 py-3 text-center shadow-sm backdrop-blur-sm">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-foreground/60">A card for you</p>
-          <p className="mt-1 font-serif text-lg text-foreground">{item.name.replace(/^Cover:\s*/, '')}</p>
+          <p className="text-eyebrow uppercase text-foreground/60">A card for you</p>
+          <p className="mt-1 font-serif text-title-sm text-foreground">{item.name.replace(/^Cover:\s*/, '')}</p>
         </div>
         {!item.isActive && (
           <div className="absolute inset-0 flex items-center justify-center bg-background/60">
@@ -373,16 +368,16 @@ function CoverCard({
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-foreground">{item.name.replace(/^Cover:\s*/, '')}</p>
+            <p className="truncate text-body font-medium text-foreground">{item.name.replace(/^Cover:\s*/, '')}</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              <Badge variant="secondary" className="text-[10px]">{pattern}</Badge>
+              <Badge variant="secondary" className="text-micro">{pattern}</Badge>
               {occasions.slice(0, 2).map((occasion) => (
-                <Badge key={occasion} variant="outline" className="text-[10px]">{OCCASION_LABELS[occasion] ?? occasion}</Badge>
+                <Badge key={occasion} variant="outline" className="text-micro">{OCCASION_LABELS[occasion] ?? occasion}</Badge>
               ))}
-              {occasions.length > 2 && <Badge variant="outline" className="text-[10px]">+{occasions.length - 2}</Badge>}
+              {occasions.length > 2 && <Badge variant="outline" className="text-micro">+{occasions.length - 2}</Badge>}
             </div>
           </div>
-          <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 gap-1 ">
             <button type="button" onClick={onEdit} className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Edit ${item.name}`}>
               <Pencil className="size-3.5" />
             </button>
@@ -393,9 +388,9 @@ function CoverCard({
         </div>
         {confirming && (
           <div className="mt-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-2 py-1.5">
-            <p className="flex-1 text-[11px] text-destructive">Delete cover?</p>
-            <button type="button" onClick={onConfirmDelete} disabled={pending} className="text-[11px] font-semibold text-destructive hover:underline">Yes</button>
-            <button type="button" onClick={onCancelDelete} className="text-[11px] text-muted-foreground hover:underline">No</button>
+            <p className="flex-1 text-micro text-destructive">Delete cover?</p>
+            <button type="button" onClick={onConfirmDelete} disabled={pending} className="text-micro font-semibold text-destructive hover:underline">Yes</button>
+            <button type="button" onClick={onCancelDelete} className="text-micro text-muted-foreground hover:underline">No</button>
           </div>
         )}
       </div>

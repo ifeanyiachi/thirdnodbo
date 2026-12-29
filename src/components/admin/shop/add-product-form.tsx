@@ -1,5 +1,3 @@
-import { Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { ImageUploader } from '@/components/admin/image-uploader'
 import { RichTextEditor } from '@/components/ui/rich-text-editor'
 import {
@@ -9,13 +7,16 @@ import {
   type ProductFormState,
   type ProductStatus,
 } from './vendor-detail-constants'
+import { fieldClass } from '@/components/ui/input'
+import { SidePanel, PanelActions } from '@/components/admin/panel'
 
 type Category = {
   id: string
   name: string
 }
 
-type AddProductFormProps = {
+type AddProductPanelProps = {
+  open: boolean
   vendorName: string
   currencyCode: string
   categories: Category[]
@@ -26,7 +27,8 @@ type AddProductFormProps = {
   onCancel: () => void
 }
 
-export function AddProductForm({
+export function AddProductPanel({
+  open,
   vendorName,
   currencyCode,
   categories,
@@ -35,18 +37,33 @@ export function AddProductForm({
   isPending,
   onSave,
   onCancel,
-}: AddProductFormProps) {
+}: AddProductPanelProps) {
+  function cancel() {
+    onCancel()
+    setProductForm(DEFAULT_PRODUCT_FORM)
+  }
+
   return (
-    <div className="mb-6 rounded-xl border border-border bg-card p-6">
-      <h3 className="mb-4 text-sm font-semibold text-foreground">
-        Add Product to {vendorName}
-      </h3>
-      <p className="mb-4 text-xs text-muted-foreground">
-        Currency: {currencyCode} (inherited from vendor)
-      </p>
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Name *</label>
+    <SidePanel
+      open={open}
+      onClose={cancel}
+      busy={isPending}
+      title={`Add product to ${vendorName}`}
+      description={`Prices are in ${currencyCode}, the vendor's currency`}
+      className="sm:max-w-2xl"
+      footer={
+        <PanelActions
+          onCancel={cancel}
+          onSave={onSave}
+          saving={isPending}
+          disabled={!productForm.name || !productForm.basePrice}
+          label="Create product"
+        />
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className="block text-body font-medium text-foreground">Name *</label>
           <input
             type="text"
             className={INPUT_CLASS}
@@ -58,7 +75,7 @@ export function AddProductForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">SKU</label>
+          <label className="block text-body font-medium text-foreground">SKU</label>
           <input
             type="text"
             className={INPUT_CLASS}
@@ -69,8 +86,8 @@ export function AddProductForm({
             placeholder="e.g. CHOC-001"
           />
         </div>
-        <div className="col-span-3 space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Description</label>
+        <div className="space-y-1.5 sm:col-span-3">
+          <label className="block text-body font-medium text-foreground">Description</label>
           <RichTextEditor
             value={productForm.description}
             onChange={(html) =>
@@ -83,7 +100,7 @@ export function AddProductForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Base Price ({currencyCode}) *</label>
+          <label className="block text-body font-medium text-foreground">Base Price ({currencyCode}) *</label>
           <input
             type="number"
             className={INPUT_CLASS}
@@ -100,7 +117,7 @@ export function AddProductForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Sale Price</label>
+          <label className="block text-body font-medium text-foreground">Sale Price</label>
           <input
             type="number"
             className={INPUT_CLASS}
@@ -117,7 +134,7 @@ export function AddProductForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Weight (grams)</label>
+          <label className="block text-body font-medium text-foreground">Weight (grams)</label>
           <input
             type="number"
             className={INPUT_CLASS}
@@ -133,7 +150,7 @@ export function AddProductForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Stock Quantity</label>
+          <label className="block text-body font-medium text-foreground">Stock Quantity</label>
           <input
             type="number"
             className={INPUT_CLASS}
@@ -148,7 +165,7 @@ export function AddProductForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Low Stock Threshold</label>
+          <label className="block text-body font-medium text-foreground">Low Stock Threshold</label>
           <input
             type="number"
             className={INPUT_CLASS}
@@ -163,7 +180,7 @@ export function AddProductForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Status</label>
+          <label className="block text-body font-medium text-foreground">Status</label>
           <select
             value={productForm.status}
             onChange={(e) =>
@@ -172,7 +189,7 @@ export function AddProductForm({
                 status: e.target.value as ProductStatus,
               })
             }
-            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={fieldClass}
           >
             {(Object.keys(STATUS_LABELS) as ProductStatus[]).map(
               (s) => (
@@ -184,7 +201,7 @@ export function AddProductForm({
           </select>
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Display Order</label>
+          <label className="block text-body font-medium text-foreground">Display Order</label>
           <input
             type="number"
             className={INPUT_CLASS}
@@ -198,8 +215,8 @@ export function AddProductForm({
           />
         </div>
         {categories.length > 0 && (
-          <div className="col-span-3 space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Categories</label>
+          <div className="space-y-1.5 sm:col-span-3">
+            <label className="block text-body font-medium text-foreground">Categories</label>
             <div className="flex flex-wrap gap-2">
               {categories.map((cat) => (
                 <label
@@ -219,9 +236,9 @@ export function AddProductForm({
                             ),
                       })
                     }}
-                    className="rounded border-border"
+                    className="size-4 accent-brand"
                   />
-                  <span className="text-sm text-foreground">
+                  <span className="text-body text-foreground">
                     {cat.name}
                   </span>
                 </label>
@@ -229,7 +246,7 @@ export function AddProductForm({
             </div>
           </div>
         )}
-        <div className="col-span-3">
+        <div className="sm:col-span-3">
           <ImageUploader
             label="Primary Image"
             value={productForm.imageUrl}
@@ -240,8 +257,7 @@ export function AddProductForm({
           />
         </div>
       </div>
-      <div className="mt-4 flex items-center justify-between">
-        <label className="flex items-center gap-2">
+        <label className="mt-4 flex items-center gap-2">
           <input
             type="checkbox"
             checked={productForm.isFeatured}
@@ -251,40 +267,10 @@ export function AddProductForm({
                 isFeatured: e.target.checked,
               })
             }
-            className="rounded border-border"
+            className="size-4 accent-brand"
           />
-          <span className="text-sm text-foreground">Featured</span>
+          <span className="text-body text-foreground">Featured</span>
         </label>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              onCancel()
-              setProductForm(DEFAULT_PRODUCT_FORM)
-            }}
-            disabled={isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={onSave}
-            disabled={
-              isPending ||
-              !productForm.name ||
-              !productForm.basePrice
-            }
-          >
-            {isPending ? (
-              <>
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              'Create Product'
-            )}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </SidePanel>
   )
 }

@@ -1,16 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Package,
-  Pencil,
-  Plus,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, Package, Pencil, Plus, Sparkles, Trash2, X, Eye } from 'lucide-react'
 import {
   deleteGiftSuggestionRule,
   getAiGiftSuggestionsEnabled,
@@ -23,13 +13,17 @@ import {
 } from '@/lib/admin-gift-suggestions.functions'
 import { OCCASION_OPTIONS, occasionLabel } from '@/lib/occasions'
 import { Button } from '@/components/ui/button'
-import { cn, formatPrice } from '@/lib/utils'
+import { formatPrice } from '@/lib/utils'
 import { RequireRole, useHasRole } from '@/components/admin/require-role'
+import { fieldClass, textareaFieldClass } from '@/components/ui/input'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
+import { SidePanel, PanelActions, PanelError } from '@/components/admin/panel'
+import { Switch } from '@/components/ui/switch'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 const selectClass =
-  'h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50'
+  fieldClass
 
 export const Route = createFileRoute('/_admin/shop/gift-suggestions')({
   loader: async () => {
@@ -96,6 +90,7 @@ function GiftSuggestionsPage() {
   const [form, setForm] = useState<FormState>(DEFAULT_FORM)
   const [keywordDraft, setKeywordDraft] = useState('')
   const [productSearch, setProductSearch] = useState('')
+  const [previewing, setPreviewing] = useState(false)
   const [isPending, setIsPending] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -215,57 +210,39 @@ function GiftSuggestionsPage() {
     : []
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Gift suggestions</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Choose which gifts the composer's Send row suggests. Keyword rules come first, then occasion rules, then
-          the AI's picks (when on), then seasonal rules (a date window and no keywords), then featured gifts.
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Gift suggestions"
+        count={rules.length}
+                description="Choose which gifts the composer's Send row suggests. Keyword rules come first, then occasion rules, then the AI's picks (when on), then seasonal rules (a date window and no keywords), then featured gifts."
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setPreviewing(true)}>
+              <Eye />
+              Preview
+            </Button>
+            <RequireRole>
+              <Button variant="brand" onClick={openAdd}>
+                <Plus />
+                Add rule
+              </Button>
+            </RequireRole>
+          </>
+        }
+      />
 
-      <div className="grid flex-1 gap-6 px-8 py-6 xl:grid-cols-[1fr_340px]">
-        <div className="min-w-0">
-          <div className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-4">
-            <div>
-              <p id="ai-gift-suggestions-label" className="text-sm font-medium text-foreground">
-                Use AI for gift suggestions
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                The AI reads the nod, detects its occasion for occasion rules, and picks gifts for any slots the
-                keyword and occasion rules leave. Uses the AI Agent's model and limits. The preview below doesn't
-                include AI picks.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={aiEnabled}
-              aria-labelledby="ai-gift-suggestions-label"
-              disabled={isPending || !canEdit}
-              onClick={handleAiToggle}
-              className={cn(
-                'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors',
-                aiEnabled ? 'bg-emerald-600' : 'bg-muted-foreground/30',
-              )}
-            >
-              <span
-                className={cn(
-                  'absolute left-0 top-0.5 size-4 rounded-full bg-white shadow transition-transform',
-                  aiEnabled ? 'translate-x-4' : 'translate-x-0.5',
-                )}
-              />
-            </button>
-          </div>
-
-          {editing && (
-            <div className="mb-6 rounded-xl border border-border bg-card p-6">
-              <h3 className="mb-4 text-sm font-semibold text-foreground">
-                {editing === 'new' ? 'Add rule' : 'Edit rule'}
-              </h3>
+      <SidePanel
+        open={editing !== null}
+        onClose={cancel}
+        busy={isPending}
+        title={editing === 'new' ? 'Add rule' : 'Edit rule'}
+        className="sm:max-w-2xl"
+        footer={<PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name.trim()} />}
+      >
+        <PanelError>{saveError}</PanelError>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="rule-name" className="text-sm font-medium text-foreground">Name *</label>
+                  <label htmlFor="rule-name" className="block text-body font-medium text-foreground">Name *</label>
                   <input
                     id="rule-name"
                     type="text"
@@ -277,7 +254,7 @@ function GiftSuggestionsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="rule-occasion" className="text-sm font-medium text-foreground">Occasion</label>
+                  <label htmlFor="rule-occasion" className="block text-body font-medium text-foreground">Occasion</label>
                   <select
                     id="rule-occasion"
                     value={form.occasion}
@@ -292,10 +269,10 @@ function GiftSuggestionsPage() {
                 </div>
 
                 <div className="col-span-2 space-y-1.5">
-                  <label htmlFor="rule-keywords" className="text-sm font-medium text-foreground">Keywords</label>
+                  <label htmlFor="rule-keywords" className="block text-body font-medium text-foreground">Keywords</label>
                   <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border px-2 py-1.5">
                     {form.keywords.map((k) => (
-                      <span key={k} className="flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs text-foreground">
+                      <span key={k} className="flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-caption text-foreground">
                         {k}
                         <button
                           type="button"
@@ -322,16 +299,16 @@ function GiftSuggestionsPage() {
                       }}
                       onBlur={() => keywordDraft.trim() && addKeywords(keywordDraft)}
                       placeholder={form.keywords.length ? '' : 'birthday, bday, another year'}
-                      className="min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+                      className="min-w-32 flex-1 bg-transparent px-1 py-0.5 text-body text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
                     />
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-caption text-muted-foreground">
                     Press Enter or comma to add. Whole words and phrases only: "day" won't match "today".
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="rule-starts" className="text-sm font-medium text-foreground">Starts on</label>
+                  <label htmlFor="rule-starts" className="block text-body font-medium text-foreground">Starts on</label>
                   <input
                     id="rule-starts"
                     type="date"
@@ -341,7 +318,7 @@ function GiftSuggestionsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="rule-ends" className="text-sm font-medium text-foreground">Ends on</label>
+                  <label htmlFor="rule-ends" className="block text-body font-medium text-foreground">Ends on</label>
                   <input
                     id="rule-ends"
                     type="date"
@@ -351,7 +328,7 @@ function GiftSuggestionsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="rule-priority" className="text-sm font-medium text-foreground">Priority</label>
+                  <label htmlFor="rule-priority" className="block text-body font-medium text-foreground">Priority</label>
                   <input
                     id="rule-priority"
                     type="number"
@@ -359,27 +336,27 @@ function GiftSuggestionsPage() {
                     onChange={(e) => setForm({ ...form, priority: Math.trunc(Number(e.target.value)) || 0 })}
                     className={inputClass}
                   />
-                  <p className="text-xs text-muted-foreground">Higher wins when several rules match.</p>
+                  <p className="text-caption text-muted-foreground">Higher wins when several rules match.</p>
                 </div>
 
                 <div className="col-span-2 space-y-1.5">
-                  <span className="text-sm font-medium text-foreground">Gifts, in the order they show</span>
+                  <span className="block text-body font-medium text-foreground">Gifts, in the order they show</span>
                   {form.productIds.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No gifts yet. The Send row shows up to 3.</p>
+                    <p className="text-caption text-muted-foreground">No gifts yet. The Send row shows up to 3.</p>
                   ) : (
                     <ol className="divide-y divide-border rounded-lg border border-border">
                       {form.productIds.map((id, i) => {
                         const p = productMap.get(id)
                         return (
                           <li key={id} className="flex items-center gap-3 px-3 py-2">
-                            <span className="w-4 text-xs text-muted-foreground">{i + 1}</span>
+                            <span className="w-4 text-caption text-muted-foreground">{i + 1}</span>
                             <ProductThumb product={p} />
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm text-foreground">{p?.name ?? 'Deleted product'}</p>
-                              {p && <p className="text-xs text-muted-foreground">{productPrice(p)} · {p.stockQuantity ?? 0} in stock</p>}
+                              <p className="truncate text-body text-foreground">{p?.name ?? 'Deleted product'}</p>
+                              {p && <p className="text-caption text-muted-foreground">{productPrice(p)} · {p.stockQuantity ?? 0} in stock</p>}
                             </div>
                             {(!p || !p.available) && (
-                              <span className="flex items-center gap-1 text-xs text-amber-700">
+                              <span className="flex items-center gap-1 text-caption text-warning-strong">
                                 <AlertTriangle className="size-3.5" />
                                 {!p ? 'Deleted' : (p.stockQuantity ?? 0) <= 0 ? 'Out of stock, skipped' : 'Not on sale, skipped'}
                               </span>
@@ -440,13 +417,13 @@ function GiftSuggestionsPage() {
                             >
                               <ProductThumb product={p} />
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm text-foreground">{p.name}</span>
-                                <span className="block text-xs text-muted-foreground">
+                                <span className="block truncate text-body text-foreground">{p.name}</span>
+                                <span className="block text-caption text-muted-foreground">
                                   {productPrice(p)} · {p.stockQuantity ?? 0} in stock
                                 </span>
                               </span>
                               {!p.available && (
-                                <span className="flex items-center gap-1 text-xs text-amber-700">
+                                <span className="flex items-center gap-1 text-caption text-warning-strong">
                                   <AlertTriangle className="size-3.5" />
                                   {(p.stockQuantity ?? 0) <= 0 ? 'Out of stock' : 'Not on sale'}
                                 </span>
@@ -460,61 +437,52 @@ function GiftSuggestionsPage() {
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center justify-between gap-4">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={form.isActive}
-                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                    className="rounded border-border"
-                  />
-                  <span className="text-sm text-foreground">Active</span>
-                </label>
-                {saveError && <p role="alert" className="text-xs text-destructive">{saveError}</p>}
-                <div className="flex gap-2">
-                  <Button variant="outline" onClick={cancel} disabled={isPending}>Cancel</Button>
-                  <Button onClick={handleSave} disabled={isPending || !form.name.trim()}>
-                    {isPending ? 'Saving…' : 'Save'}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
+        <label className="mt-4 flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={form.isActive}
+            onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+            className="size-4 accent-brand"
+          />
+          <span className="text-body text-foreground">Active</span>
+        </label>
+      </SidePanel>
 
-          <div className="mb-4 flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">
-              {rules.length} {rules.length === 1 ? 'rule' : 'rules'}
-            </p>
-            {!editing && (
-              <RequireRole>
-                <Button size="sm" onClick={openAdd} className="gap-1.5">
-                  <Plus className="size-3.5" />
-                  Add rule
-                </Button>
-              </RequireRole>
-            )}
+      <div className="mt-6">
+          <div className="mb-4 flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-4">
+            <div>
+              <p id="ai-gift-suggestions-label" className="text-body font-medium text-foreground">
+                Use AI for gift suggestions
+              </p>
+              <p className="mt-0.5 text-caption text-muted-foreground">
+                The AI reads the nod, detects its occasion for occasion rules, and picks gifts for any slots the
+                keyword and occasion rules leave. Uses the AI Agent's model and limits. The preview doesn't
+                include AI picks.
+              </p>
+            </div>
+            <Switch
+              checked={aiEnabled}
+              onCheckedChange={handleAiToggle}
+              aria-labelledby="ai-gift-suggestions-label"
+              disabled={isPending || !canEdit}
+            />
           </div>
 
           {rules.length === 0 ? (
-            <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-              <div className="text-center">
-                <Sparkles className="mx-auto mb-1 size-5 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">No rules yet. The Send row shows featured gifts.</p>
-              </div>
-            </div>
+            <EmptyState icon={Sparkles} title="No rules yet" description="The Send row shows featured gifts." />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-border bg-card">
-              <table className="w-full text-sm">
+            <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
+              <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="px-4 py-2.5 font-medium">Name</th>
-                    <th className="px-4 py-2.5 font-medium">Occasion</th>
-                    <th className="px-4 py-2.5 font-medium">Keywords</th>
-                    <th className="px-4 py-2.5 font-medium">Window</th>
-                    <th className="px-4 py-2.5 font-medium">Gifts</th>
-                    <th className="px-4 py-2.5 font-medium">Priority</th>
-                    <th className="px-4 py-2.5 font-medium">Active</th>
-                    <th className="px-4 py-2.5"><span className="sr-only">Actions</span></th>
+                  <tr className="border-b border-border bg-muted/40 text-left">
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Name</th>
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Occasion</th>
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Keywords</th>
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Window</th>
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Gifts</th>
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Priority</th>
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Active</th>
+                    <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -527,53 +495,40 @@ function GiftSuggestionsPage() {
                         <td className="px-4 py-3 text-muted-foreground" title={rule.keywords.join(', ')}>
                           {rule.keywords.length || '—'}
                         </td>
-                        <td className="px-4 py-3 text-muted-foreground">{windowLabel(rule)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{windowLabel(rule)}</td>
                         <td className="px-4 py-3 text-muted-foreground">
                           {rule.productIds.length}
                           {unavailable > 0 && (
-                            <span className="ml-1.5 text-xs text-amber-700" title="Out of stock or not on sale; skipped">
+                            <span className="ml-1.5 text-caption text-warning-strong" title="Out of stock or not on sale; skipped">
                               ({unavailable} skipped)
                             </span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">{rule.priority}</td>
                         <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={rule.isActive}
+                          <Switch
+                            checked={rule.isActive}
+                            onCheckedChange={() => handleToggle(rule)}
                             aria-label={`${rule.name} active`}
                             disabled={isPending || !canEdit}
-                            onClick={() => handleToggle(rule)}
-                            className={cn(
-                              'relative h-5 w-9 rounded-full transition-colors',
-                              rule.isActive ? 'bg-emerald-600' : 'bg-muted-foreground/30',
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                'absolute left-0 top-0.5 size-4 rounded-full bg-white shadow transition-transform',
-                                rule.isActive ? 'translate-x-4' : 'translate-x-0.5',
-                              )}
-                            />
-                          </button>
+                          />
                         </td>
                         <td className="px-4 py-3">
                           {confirmDeleteId === rule.id ? (
                             <div className="flex items-center justify-end gap-2">
-                              <span className="text-xs text-destructive">Delete?</span>
+                              <span className="text-caption text-destructive">Delete?</span>
                               <button
                                 type="button"
                                 onClick={() => handleDelete(rule.id)}
                                 disabled={isPending}
-                                className="text-xs font-semibold text-destructive hover:underline"
+                                className="text-caption font-semibold text-destructive hover:underline"
                               >
                                 Yes
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="text-xs text-muted-foreground hover:underline"
+                                className="text-caption text-muted-foreground hover:underline"
                               >
                                 No
                               </button>
@@ -608,11 +563,18 @@ function GiftSuggestionsPage() {
               </table>
             </div>
           )}
-        </div>
-
-        <PreviewBox />
       </div>
-    </div>
+
+      <SidePanel
+        open={previewing}
+        onClose={() => setPreviewing(false)}
+        closeOnOutsideClick
+        title="Preview suggestions"
+        description="See which gifts a message would get. Uses the saved rules."
+      >
+        <PreviewBox />
+      </SidePanel>
+    </Page>
   )
 }
 
@@ -650,23 +612,21 @@ function PreviewBox() {
     g.source === 'featured' ? 'Featured' : g.source === 'in_stock' ? 'In stock (fallback)' : `Rule: ${g.ruleName ?? 'unknown'}`
 
   return (
-    <aside className="h-fit rounded-xl border border-border bg-card p-5">
-      <h2 className="text-sm font-semibold text-foreground">Preview</h2>
-      <p className="mt-0.5 text-xs text-muted-foreground">Admins only. Uses saved rules.</p>
-      <div className="mt-3 space-y-3">
+    <div>
+      <div className="space-y-4">
         <div className="space-y-1.5">
-          <label htmlFor="preview-message" className="text-sm font-medium text-foreground">Sample message</label>
+          <label htmlFor="preview-message" className="block text-body font-medium text-foreground">Sample message</label>
           <textarea
             id="preview-message"
             rows={4}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Happy birthday! Another year of you…"
-            className={inputClass}
+            className={textareaFieldClass}
           />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="preview-date" className="text-sm font-medium text-foreground">Date</label>
+          <label htmlFor="preview-date" className="block text-body font-medium text-foreground">Date</label>
           <input
             id="preview-date"
             type="date"
@@ -675,34 +635,34 @@ function PreviewBox() {
             className={inputClass}
           />
         </div>
-        <Button onClick={run} disabled={loading || !date} className="w-full">
+        <Button variant="brand" onClick={run} disabled={loading || !date} className="w-full">
           {loading ? 'Checking…' : 'Preview'}
         </Button>
-        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-caption text-destructive">{error}</p>}
       </div>
 
       {result && (
         <div className="mt-4 space-y-3 border-t border-border pt-4">
           <ol className="space-y-2">
             {result.gifts.map((g, i) => (
-              <li key={g.id} className="flex gap-2 text-sm">
-                <span className="w-4 text-xs text-muted-foreground">{i + 1}</span>
+              <li key={g.id} className="flex gap-2 text-body">
+                <span className="w-4 text-caption text-muted-foreground">{i + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-foreground">{g.name}</span>
-                  <span className="block text-xs text-muted-foreground">
+                  <span className="block text-caption text-muted-foreground">
                     {formatPrice(g.price, g.currencyCode)} · {sourceLabel(g)}
                   </span>
                 </span>
               </li>
             ))}
-            {result.gifts.length === 0 && <li className="text-xs text-muted-foreground">No gifts in stock.</li>}
+            {result.gifts.length === 0 && <li className="text-caption text-muted-foreground">No gifts in stock.</li>}
           </ol>
           <div>
-            <p className="text-xs font-medium text-foreground">Matching rules</p>
+            <p className="text-caption font-medium text-foreground">Matching rules</p>
             {result.matches.length === 0 ? (
-              <p className="text-xs text-muted-foreground">None, so featured gifts fill the row.</p>
+              <p className="text-caption text-muted-foreground">None, so featured gifts fill the row.</p>
             ) : (
-              <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+              <ul className="mt-1 space-y-0.5 text-caption text-muted-foreground">
                 {result.matches.map((m) => (
                   <li key={m.ruleId}>
                     {m.name}:{' '}
@@ -714,6 +674,6 @@ function PreviewBox() {
           </div>
         </div>
       )}
-    </aside>
+    </div>
   )
 }

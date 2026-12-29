@@ -14,6 +14,9 @@ import { cn } from '@/lib/utils'
 import { inputClass, isDuplicateName, deduplicateBulk, Empty } from './content-helpers'
 
 import type { getAdminContentData } from '@/lib/admin-content.functions'
+import { filterClass, fieldClass } from '@/components/ui/input'
+import { toast } from '@/components/ui/sonner'
+import { Modal, PanelActions } from '@/components/admin/panel'
 type Asset = Awaited<ReturnType<typeof getAdminContentData>>['assets'][number]
 
 type AssetFormState = {
@@ -121,6 +124,8 @@ export function AssetSection({
       })
       await router.invalidate()
       cancel()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save')
     } finally {
       setIsPending(false)
     }
@@ -169,17 +174,21 @@ export function AssetSection({
 
   return (
     <div>
-      {isBulkImporting && (
-        <div className="mb-6 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-3 text-sm font-semibold text-foreground">Bulk Import</h3>
+      <Modal
+        open={isBulkImporting}
+        onClose={() => setIsBulkImporting(false)}
+        busy={bulkPending}
+        title="Bulk import"
+        className="sm:max-w-2xl"
+      >
           {bulkAllowedTypes.length > 1 && (
             <div className="mb-4 space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="bulk-asset-type">Type</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="bulk-asset-type">Type</label>
               <select
                 id="bulk-asset-type"
                 value={bulkType}
                 onChange={(e) => setBulkType(e.target.value as AssetType)}
-                className="h-9 w-48 rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                className={cn(filterClass, 'w-48')}
               >
                 {bulkAllowedTypes.map((t) => (
                   <option key={t} value={t}>
@@ -192,9 +201,9 @@ export function AssetSection({
           {bulkPending ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Creating assets...</span>
+              <span className="text-body text-muted-foreground">Creating assets...</span>
               {bulkSkipped > 0 && (
-                <span className="text-xs text-amber-600">
+                <span className="text-caption text-warning-strong">
                   {bulkSkipped} skipped -- name already exists
                 </span>
               )}
@@ -206,17 +215,19 @@ export function AssetSection({
               onCancel={() => setIsBulkImporting(false)}
             />
           )}
-        </div>
-      )}
+      </Modal>
 
-      {isAdding && (
-        <div className="mb-6 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-4 text-sm font-semibold text-foreground">
-            {editItem ? 'Edit Asset' : 'Add Asset'}
-          </h3>
-          <div className="grid grid-cols-2 gap-4">
+      <Modal
+        open={isAdding}
+        onClose={cancel}
+        busy={isPending}
+        title={editItem ? 'Edit background' : 'Add background'}
+        className="sm:max-w-xl"
+        footer={<PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name || (form.type === 'solid_color' ? !form.colorHex : !form.fileUrl)} />}
+      >
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="asset-name">Name *</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="asset-name">Name *</label>
               <input
                 type="text"
                 id="asset-name"
@@ -225,18 +236,18 @@ export function AssetSection({
                 placeholder="e.g. Soft Coral"
                 className={nameError ? cn(inputClass, 'border-destructive') : inputClass}
               />
-              {nameError && <p className="text-xs text-destructive">{nameError}</p>}
+              {nameError && <p className="text-caption text-destructive">{nameError}</p>}
             </div>
             {allowedTypes.length > 1 && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground" htmlFor="asset-type">Type *</label>
+                <label className="block text-body font-medium text-foreground" htmlFor="asset-type">Type *</label>
                 <select
                   id="asset-type"
                   value={form.type}
                   onChange={(e) =>
                     setForm({ ...form, type: e.target.value as AssetType })
                   }
-                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                  className={fieldClass}
                 >
                   {allowedTypes.map((t) => (
                     <option key={t} value={t}>
@@ -248,7 +259,7 @@ export function AssetSection({
             )}
             {form.type === 'solid_color' ? (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground" htmlFor="asset-hex">Color Hex *</label>
+                <label className="block text-body font-medium text-foreground" htmlFor="asset-hex">Color Hex *</label>
                 <div className="flex gap-2">
                   <input
                     type="color"
@@ -282,7 +293,7 @@ export function AssetSection({
               />
             )}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="asset-order">Display Order</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="asset-order">Display Order</label>
               <input
                 type="number"
                 id="asset-order"
@@ -294,46 +305,35 @@ export function AssetSection({
               />
             </div>
           </div>
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-5">
             <ToggleField
               label="Active"
               checked={form.isActive}
               onChange={(v) => setForm({ ...form, isActive: v })}
             />
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={cancel} disabled={isPending}>
-                Cancel
-              </Button>
-              <Button onClick={handleSave} disabled={isPending || !form.name || (form.type === 'solid_color' ? !form.colorHex : !form.fileUrl)}>
-                {isPending ? 'Saving...' : 'Save'}
-              </Button>
-            </div>
           </div>
-        </div>
-      )}
+      </Modal>
 
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {items.length} {items.length === 1 ? 'asset' : 'assets'}
         </p>
-        {!isAdding && !isBulkImporting && (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setIsBulkImporting(true)} className="gap-1.5">
+            <Button variant="outline" onClick={() => setIsBulkImporting(true)}>
               <Upload className="size-3.5" />
-              Bulk Import
+              Bulk import
             </Button>
-            <Button size="sm" onClick={openAdd} className="gap-1.5">
+            <Button variant="brand" onClick={openAdd}>
               <Plus className="size-3.5" />
-              Add
+              Add background
             </Button>
           </div>
-        )}
       </div>
 
-      {items.length === 0 && !isAdding ? (
+      {items.length === 0 ? (
         <Empty label={emptyLabel} />
       ) : (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (
             <AssetCard
               key={item.id}
@@ -388,7 +388,7 @@ const AssetCard = memo(function AssetCard({
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <span className="text-xs text-muted-foreground">No preview</span>
+            <span className="text-caption text-muted-foreground">No preview</span>
           </div>
         )}
         {!item.isActive && (
@@ -402,14 +402,14 @@ const AssetCard = memo(function AssetCard({
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-foreground">
+            <p className="truncate text-body font-medium text-foreground">
               {item.name}
             </p>
-            <Badge variant="secondary" className="mt-1 text-[10px]">
+            <Badge variant="secondary" className="mt-1 text-micro">
               {ASSET_TYPE_LABELS[item.type as AssetType] ?? item.type}
             </Badge>
           </div>
-          <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 gap-1 ">
             <button
               type="button"
               onClick={onEdit}
@@ -429,19 +429,19 @@ const AssetCard = memo(function AssetCard({
 
         {confirmDelete && (
           <div className="mt-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-2 py-1.5">
-            <p className="flex-1 text-[11px] text-destructive">Delete?</p>
+            <p className="flex-1 text-micro text-destructive">Delete?</p>
             <button
               type="button"
               onClick={onConfirmDelete}
               disabled={isPending}
-              className="text-[11px] font-semibold text-destructive hover:underline"
+              className="text-micro font-semibold text-destructive hover:underline"
             >
               Yes
             </button>
             <button
               type="button"
               onClick={onCancelDelete}
-              className="text-[11px] text-muted-foreground hover:underline"
+              className="text-micro text-muted-foreground hover:underline"
             >
               No
             </button>

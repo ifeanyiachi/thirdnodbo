@@ -1,20 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useCallback } from 'react'
-import {
-  Search,
-  Percent,
-  Plus,
-  X,
-  ChevronDown,
-  ChevronUp,
-  Trash2,
-  ToggleLeft,
-  ToggleRight,
-  Users,
-  ShoppingCart,
-  Copy,
-  Check,
-} from 'lucide-react'
+import { Percent, Plus, Trash2, ToggleLeft, ToggleRight, ShoppingCart, Copy, Check } from 'lucide-react'
 import {
   getAdminDiscounts,
   getAdminDiscountDetail,
@@ -24,6 +10,11 @@ import {
 } from '@/lib/admin-discounts.functions'
 import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
+import { Button } from '@/components/ui/button'
+import { fieldClass, filterClass } from '@/components/ui/input'
+import { Page, PageHeader, Toolbar, SearchField, EmptyState, LoadMore, DataTable, THead, Th, TBody, Td, OpenRow, OpenCell } from '@/components/admin/page'
+import { SidePanel, PanelActions, PanelError } from '@/components/admin/panel'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/discounts')({
   loader: () => getAdminDiscounts({ data: {} }),
@@ -78,10 +69,10 @@ function getEffectiveStatus(d: DiscountRow): string {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  active: 'bg-green-100 text-green-700',
-  inactive: 'bg-gray-100 text-gray-600',
-  expired: 'bg-red-100 text-red-700',
-  scheduled: 'bg-blue-100 text-blue-700',
+  active: 'bg-success-soft text-success-strong',
+  inactive: 'bg-muted text-muted-foreground',
+  expired: 'bg-destructive-soft text-destructive-strong',
+  scheduled: 'bg-info-soft text-info-strong',
 }
 
 function DiscountsPage() {
@@ -102,7 +93,7 @@ function DiscountsPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [detail, setDetail] = useState<DiscountDetail | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
 
@@ -198,6 +189,7 @@ function DiscountsPage() {
       })
       setShowForm(false)
       fetchDiscounts()
+      if (form.id && form.id === openId) void open(form.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save')
     } finally {
@@ -210,9 +202,9 @@ function DiscountsPage() {
     try {
       await deleteAdminDiscount({ data: { id } })
       fetchDiscounts()
-      if (expandedId === id) setExpandedId(null)
+      if (openId === id) close()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete')
+      toast.error(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -222,18 +214,20 @@ function DiscountsPage() {
       setItems((prev) =>
         prev.map((d) => (d.id === id ? { ...d, isActive } : d)),
       )
+      setDetail((prev) => (prev?.discount.id === id ? { ...prev, discount: { ...prev.discount, isActive } } : prev))
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to toggle')
+      toast.error(err instanceof Error ? err.message : 'Failed to toggle')
     }
   }
 
-  const toggleExpand = async (id: string) => {
-    if (expandedId === id) {
-      setExpandedId(null)
-      setDetail(null)
-      return
-    }
-    setExpandedId(id)
+  const close = () => {
+    setOpenId(null)
+    setDetail(null)
+  }
+
+  const open = async (id: string) => {
+    setDetail(null)
+    setOpenId(id)
     setLoadingDetail(true)
     try {
       const result = await getAdminDiscountDetail({ data: { discountId: id } })
@@ -243,38 +237,27 @@ function DiscountsPage() {
     }
   }
 
+  const openDiscount = items.find((d) => d.id === openId)
+
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto px-8 pb-8 pt-7">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Discounts</h1>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-            {total}
-          </span>
-        </div>
-        <RequireRole>
-          <button
+    <Page>
+      <PageHeader
+        title="Discounts"
+        count={total}
+        actions={<RequireRole>
+          <Button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
+            variant="brand"
           >
             <Plus className="size-4" />
-            Add Discount
-          </button>
-        </RequireRole>
-      </div>
+            Add discount
+          </Button>
+        </RequireRole>}
+      />
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <form onSubmit={handleSearch} className="relative flex-1 sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search code or description..."
-            className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
-          />
-        </form>
+      <Toolbar>
+        <SearchField value={search} onChange={setSearch} onSubmit={handleSearch} placeholder="Search code or description..." />
 
         <select
           value={statusFilter}
@@ -282,7 +265,7 @@ function DiscountsPage() {
             setStatusFilter(e.target.value)
             fetchDiscounts({ status: e.target.value })
           }}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All statuses</option>
           <option value="active">Active</option>
@@ -297,65 +280,96 @@ function DiscountsPage() {
             setTypeFilter(e.target.value)
             fetchDiscounts({ type: e.target.value })
           }}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All types</option>
           <option value="percentage">Percentage</option>
           <option value="fixed_amount">Fixed amount</option>
         </select>
-      </div>
+      </Toolbar>
 
-      {showForm && (
-        <DiscountForm
-          form={form}
-          setForm={setForm}
-          saving={saving}
-          error={error}
-          onSave={handleSave}
-          onCancel={() => setShowForm(false)}
-        />
+      <DiscountForm
+        open={showForm}
+        form={form}
+        setForm={setForm}
+        saving={saving}
+        error={error}
+        onSave={handleSave}
+        onCancel={() => setShowForm(false)}
+      />
+
+      {items.length === 0 ? (
+        <EmptyState icon={Percent} title="No discount codes found" />
+      ) : (
+        <DataTable>
+          <THead>
+            <Th>Code</Th>
+            <Th>Value</Th>
+            <Th>Status</Th>
+            <Th className="hidden md:table-cell">Used</Th>
+            <Th className="hidden lg:table-cell">Expires</Th>
+            <Th><span className="sr-only">Open</span></Th>
+          </THead>
+          <TBody>
+            {items.map((d) => {
+              const status = getEffectiveStatus(d)
+              return (
+                <OpenRow key={d.id} selected={openId === d.id} onOpen={() => open(d.id)}>
+                  <Td>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono font-semibold text-foreground">{d.code}</span>
+                      <CopyCode code={d.code} />
+                    </div>
+                    {d.description && <p className="max-w-xs truncate text-caption text-muted-foreground">{d.description}</p>}
+                  </Td>
+                  <Td className="font-medium tabular-nums">
+                    {d.discountType === 'percentage' ? `${d.discountValue}%` : d.discountValue}
+                  </Td>
+                  <Td>
+                    <span className={cn('rounded-full px-2 py-0.5 text-micro font-semibold capitalize', STATUS_COLORS[status])}>
+                      {status}
+                    </span>
+                  </Td>
+                  <Td className="hidden tabular-nums text-muted-foreground md:table-cell">
+                    {d.usageLimitTotal ? `${d.usageCount ?? 0} of ${d.usageLimitTotal}` : d.usageCount ?? 0}
+                  </Td>
+                  <Td className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                    {d.expiresAt ? new Date(d.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Never'}
+                  </Td>
+                  <OpenCell label={`Open ${d.code}`} onOpen={() => open(d.id)} />
+                </OpenRow>
+              )
+            })}
+          </TBody>
+        </DataTable>
       )}
 
-      <div className="mt-5 space-y-1">
-        {items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-            <Percent className="size-8 text-muted-foreground/40" />
-            <p className="mt-3 text-sm text-muted-foreground">No discount codes found.</p>
-          </div>
+      <SidePanel
+        open={openId !== null}
+        onClose={close}
+        closeOnOutsideClick
+        title={<span className="font-mono">{openDiscount?.code ?? 'Discount'}</span>}
+        description={openDiscount?.description}
+      >
+        {loadingDetail || !detail ? (
+          <p className="text-muted-foreground">Loading...</p>
         ) : (
-          items.map((d) => (
-            <DiscountRowItem
-              key={d.id}
-              discount={d}
-              expanded={expandedId === d.id}
-              detail={expandedId === d.id ? detail : null}
-              loadingDetail={expandedId === d.id && loadingDetail}
-              onToggleExpand={() => toggleExpand(d.id)}
-              onEdit={() => openEdit(d)}
-              onDelete={() => handleDelete(d.id)}
-              onToggleActive={(active) => handleToggle(d.id, active)}
-            />
-          ))
+          <DiscountDetailPanel
+            detail={detail}
+            onEdit={() => openDiscount && openEdit(openDiscount)}
+            onDelete={() => handleDelete(detail.discount.id)}
+            onToggleActive={(active) => handleToggle(detail.discount.id, active)}
+          />
         )}
-      </div>
+      </SidePanel>
 
-      {hasMore && (
-        <div className="mt-6 flex justify-center">
-          <button
-            type="button"
-            onClick={() => fetchDiscounts({ append: true, offset: nextOffset ?? 0 })}
-            disabled={loading}
-            className="rounded-full border border-border bg-background px-6 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            {loading ? 'Loading...' : 'Load more'}
-          </button>
-        </div>
-      )}
-    </div>
+      {hasMore && <LoadMore loading={loading} onClick={() => fetchDiscounts({ append: true, offset: nextOffset ?? 0 })} />}
+    </Page>
   )
 }
 
 function DiscountForm({
+  open,
   form,
   setForm,
   saving,
@@ -363,6 +377,7 @@ function DiscountForm({
   onSave,
   onCancel,
 }: {
+  open: boolean
   form: FormState
   setForm: React.Dispatch<React.SetStateAction<FormState>>
   saving: boolean
@@ -371,26 +386,20 @@ function DiscountForm({
   onCancel: () => void
 }) {
   const inputClass =
-    'h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50'
+    fieldClass
 
   return (
-    <div className="mt-5 rounded-xl border border-border bg-card p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-foreground">
-          {form.id ? 'Edit Discount Code' : 'New Discount Code'}
-        </h2>
-        <button type="button" onClick={onCancel} className="text-muted-foreground hover:text-foreground">
-          <X className="size-4" />
-        </button>
-      </div>
-
-      {error && (
-        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Code *</span>
+    <SidePanel
+      open={open}
+      onClose={onCancel}
+      busy={saving}
+      title={form.id ? 'Edit discount' : 'New discount'}
+      footer={<PanelActions onCancel={onCancel} onSave={onSave} saving={saving} label={form.id ? 'Save' : 'Create discount'} />}
+    >
+      <PanelError>{error}</PanelError>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className="space-y-1 sm:col-span-2">
+          <span className="block text-body font-medium text-foreground">Code *</span>
           <input
             type="text"
             value={form.code}
@@ -401,7 +410,7 @@ function DiscountForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Type *</span>
+          <span className="block text-body font-medium text-foreground">Type *</span>
           <select
             value={form.discountType}
             onChange={(e) => setForm((f) => ({ ...f, discountType: e.target.value as FormState['discountType'] }))}
@@ -413,7 +422,7 @@ function DiscountForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">
+          <span className="block text-body font-medium text-foreground">
             Value * {form.discountType === 'percentage' ? '(%)' : '(amount)'}
           </span>
           <input
@@ -428,8 +437,8 @@ function DiscountForm({
           />
         </label>
 
-        <label className="space-y-1 sm:col-span-2 lg:col-span-3">
-          <span className="text-xs font-medium text-muted-foreground">Description</span>
+        <label className="space-y-1 sm:col-span-2">
+          <span className="block text-body font-medium text-foreground">Description</span>
           <input
             type="text"
             value={form.description}
@@ -440,7 +449,7 @@ function DiscountForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Min Order Amount</span>
+          <span className="block text-body font-medium text-foreground">Min Order Amount</span>
           <input
             type="number"
             step="0.01"
@@ -453,7 +462,7 @@ function DiscountForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Max Discount Amount</span>
+          <span className="block text-body font-medium text-foreground">Max Discount Amount</span>
           <input
             type="number"
             step="0.01"
@@ -465,10 +474,8 @@ function DiscountForm({
           />
         </label>
 
-        <div />
-
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Total Usage Limit</span>
+          <span className="block text-body font-medium text-foreground">Total Usage Limit</span>
           <input
             type="number"
             min="0"
@@ -480,7 +487,7 @@ function DiscountForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Per-User Limit</span>
+          <span className="block text-body font-medium text-foreground">Per-User Limit</span>
           <input
             type="number"
             min="0"
@@ -491,10 +498,8 @@ function DiscountForm({
           />
         </label>
 
-        <div />
-
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Starts At</span>
+          <span className="block text-body font-medium text-foreground">Starts At</span>
           <input
             type="datetime-local"
             value={form.startsAt}
@@ -504,7 +509,7 @@ function DiscountForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Expires At</span>
+          <span className="block text-body font-medium text-foreground">Expires At</span>
           <input
             type="datetime-local"
             value={form.expiresAt}
@@ -513,139 +518,39 @@ function DiscountForm({
           />
         </label>
 
-        <div className="flex items-end">
-          <label className="flex items-center gap-2 pb-2">
+        <div>
+          <label className="flex items-center gap-2">
             <input
               type="checkbox"
               checked={form.isActive}
               onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
-              className="size-4 rounded border-border"
+              className="size-4 accent-brand"
             />
-            <span className="text-sm text-foreground">Active</span>
+            <span className="text-body text-foreground">Active</span>
           </label>
         </div>
       </div>
 
-      <div className="mt-5 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={saving}
-          className="rounded-lg bg-foreground px-5 py-2 text-sm font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
-        >
-          {saving ? 'Saving...' : form.id ? 'Update' : 'Create'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-border px-5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+    </SidePanel>
   )
 }
 
-function DiscountRowItem({
-  discount: d,
-  expanded,
-  detail,
-  loadingDetail,
-  onToggleExpand,
-  onEdit,
-  onDelete,
-  onToggleActive,
-}: {
-  discount: DiscountRow
-  expanded: boolean
-  detail: DiscountDetail | null
-  loadingDetail: boolean
-  onToggleExpand: () => void
-  onEdit: () => void
-  onDelete: () => void
-  onToggleActive: (active: boolean) => void
-}) {
+function CopyCode({ code }: { code: string }) {
   const [copied, setCopied] = useState(false)
-  const status = getEffectiveStatus(d)
-  const isPercent = d.discountType === 'percentage'
-  const usageFraction = d.usageLimitTotal
-    ? `${d.usageCount ?? 0}/${d.usageLimitTotal}`
-    : `${d.usageCount ?? 0}`
-
-  const copyCode = () => {
-    navigator.clipboard.writeText(d.code)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
 
   return (
-    <div className="rounded-xl border border-border bg-card">
-      <div className="relative flex w-full items-center gap-4 px-5 py-3.5 transition-colors hover:bg-muted/40">
-        {/* Covers the row, so the copy button can sit on top instead of inside it. */}
-        <button
-          type="button"
-          onClick={onToggleExpand}
-          aria-expanded={expanded}
-          aria-label={`Details for ${d.code}`}
-          className="absolute inset-0 rounded-xl"
-        />
-        <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
-          <Percent className="size-4 text-muted-foreground" />
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-sm font-semibold tracking-wider text-foreground">{d.code}</span>
-            <button
-              type="button"
-              onClick={copyCode}
-              aria-label={copied ? 'Copied' : `Copy ${d.code}`}
-              className="relative text-muted-foreground hover:text-foreground"
-            >
-              {copied ? <Check className="size-3 text-green-600" /> : <Copy className="size-3" />}
-            </button>
-          </div>
-          {d.description && (
-            <p className="truncate text-xs text-muted-foreground">{d.description}</p>
-          )}
-        </div>
-
-        <span className="text-sm font-semibold tabular-nums text-foreground">
-          {isPercent ? `${d.discountValue}%` : `${d.discountValue}`}
-        </span>
-
-        <span className="hidden items-center gap-1 text-xs tabular-nums text-muted-foreground md:flex">
-          <Users className="size-3" />
-          {usageFraction}
-        </span>
-
-        <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize', STATUS_COLORS[status])}>
-          {status}
-        </span>
-
-        {expanded ? (
-          <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-        )}
-      </div>
-
-      {expanded && (
-        <div className="border-t border-border px-5 py-4">
-          {loadingDetail ? (
-            <p className="text-sm text-muted-foreground">Loading...</p>
-          ) : detail ? (
-            <DiscountDetailPanel
-              detail={detail}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              onToggleActive={onToggleActive}
-            />
-          ) : null}
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard.writeText(code)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      }}
+      aria-label={copied ? 'Copied' : `Copy ${code}`}
+      className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      {copied ? <Check className="size-3.5 text-success-strong" /> : <Copy className="size-3.5" />}
+    </button>
   )
 }
 
@@ -665,7 +570,7 @@ function DiscountDetailPanel({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <InfoBlock label="Type" value={isPercent ? 'Percentage' : 'Fixed Amount'} />
         <InfoBlock label="Value" value={isPercent ? `${d.discountValue}%` : d.discountValue} />
         <InfoBlock label="Min Order" value={d.minOrderAmount ?? 'None'} />
@@ -690,62 +595,62 @@ function DiscountDetailPanel({
 
       <RequireRole>
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             type="button"
             onClick={onEdit}
-            className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            variant="outline" size="sm"
           >
             Edit
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={() => onToggleActive(!d.isActive)}
-            className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            variant="outline" size="sm"
           >
             {d.isActive ? <ToggleRight className="size-3" /> : <ToggleLeft className="size-3" />}
             {d.isActive ? 'Deactivate' : 'Activate'}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={onDelete}
-            className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+            variant="destructive" size="sm"
           >
             <Trash2 className="size-3" />
             Delete
-          </button>
+          </Button>
         </div>
       </RequireRole>
 
       {detail.usage.length > 0 && (
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-foreground">Usage History</h3>
+          <h3 className="mb-2 text-body font-semibold text-foreground">Usage History</h3>
           <div className="rounded-lg border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-2 font-medium text-muted-foreground">User</th>
-                  <th className="hidden px-4 py-2 font-medium text-muted-foreground md:table-cell">Order</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Date</th>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">User</th>
+                  <th className="hidden md:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Order</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {detail.usage.map((u) => (
                   <tr key={u.id} className="hover:bg-muted/40">
                     <td className="px-4 py-2">
-                      <p className="text-sm text-foreground">{u.userName || '—'}</p>
-                      <p className="text-xs text-muted-foreground">{u.userEmail}</p>
+                      <p className="text-body text-foreground">{u.userName || '—'}</p>
+                      <p className="text-caption text-muted-foreground">{u.userEmail}</p>
                     </td>
                     <td className="hidden px-4 py-2 md:table-cell">
                       {u.orderNumber ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
                           <ShoppingCart className="size-3" />
                           {u.orderNumber}
                         </span>
                       ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
+                        <span className="text-caption text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-2 text-xs tabular-nums text-muted-foreground">
+                    <td className="px-4 py-2 text-caption tabular-nums text-muted-foreground">
                       {u.createdAt ? new Date(u.createdAt).toLocaleString() : '—'}
                     </td>
                   </tr>
@@ -762,8 +667,8 @@ function DiscountDetailPanel({
 function InfoBlock({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="text-sm font-medium text-foreground">{value}</p>
+      <p className="text-micro text-muted-foreground">{label}</p>
+      <p className="text-body font-medium text-foreground">{value}</p>
     </div>
   )
 }

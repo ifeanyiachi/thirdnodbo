@@ -1,5 +1,18 @@
 import { clsx, type ClassValue } from 'clsx'
-import { twMerge } from 'tailwind-merge'
+import { extendTailwindMerge } from 'tailwind-merge'
+
+// The type scale in lib/design/tokens.css. Registered so `text-title` counts as a font size, not a
+// colour; otherwise cn('text-title', 'text-brand') drops `text-title`.
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      text: [
+        'display-lg', 'display-hero', 'display', 'headline', 'title-lg', 'title', 'title-sm',
+        'body-lg', 'body', 'body-sm', 'caption', 'micro', 'eyebrow',
+      ],
+    },
+  },
+})
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -17,11 +30,17 @@ export function formatRelativeDate(date: Date | string | null): string {
   if (diffHours < 24) return `${diffHours}h ago`
   const diffDays = Math.floor(diffHours / 24)
   if (diffDays < 30) return `${diffDays}d ago`
-  return d.toLocaleDateString()
+  return d.toLocaleDateString('en-US')
 }
 
 export function escapeLike(s: string): string {
   return s.replace(/[%_\\]/g, (c) => `\\${c}`)
+}
+
+/** Two products can share a name but not an address, so it ends in a few random letters. */
+export function newSlug(name: string): string {
+  const words = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return `${words.slice(0, 240) || 'product'}-${crypto.randomUUID().slice(0, 8)}`
 }
 
 export function formatPrice(amount: string | number, currencyCode: string): string {

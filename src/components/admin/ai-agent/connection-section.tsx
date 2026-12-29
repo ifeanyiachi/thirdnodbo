@@ -14,9 +14,10 @@ import { saveAdminAiSettings, testAdminAiConnection } from '@/lib/admin-ai-agent
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { withCode } from '@/components/admin/confirm-code'
+import { filterClass, fieldClass } from '@/components/ui/input'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 type ConnectionForm = {
   openrouterApiKey: string
@@ -90,20 +91,20 @@ export function ConnectionSection({
         className={cn(
           'flex items-center gap-3 rounded-xl border px-5 py-4',
           settings?.hasApiKey
-            ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30'
-            : 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30',
+            ? 'border-success/30 bg-success-soft'
+            : 'border-warning/30 bg-warning-soft',
         )}
       >
         {settings?.hasApiKey ? (
-          <Key className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <Key className="size-5 shrink-0 text-success-strong" />
         ) : (
-          <AlertCircle className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <AlertCircle className="size-5 shrink-0 text-warning-strong" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">
+          <p className="text-body font-medium text-foreground">
             {settings?.hasApiKey ? 'API key configured' : 'No API key configured'}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-caption text-muted-foreground">
             {settings?.hasApiKey
               ? `Key: ${settings.openrouterApiKey}`
               : 'Enter your OpenRouter API key below to enable the AI agent'}
@@ -113,10 +114,10 @@ export function ConnectionSection({
 
       {/* API Key */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-4 text-sm font-semibold text-foreground">OpenRouter API Key</h3>
+        <h3 className="mb-4 text-body font-semibold text-foreground">OpenRouter API Key</h3>
         <div className="space-y-1.5">
-          <label htmlFor="api-key" className="text-sm font-medium text-foreground">
-            API Key {settings?.hasApiKey && <span className="text-xs text-muted-foreground">(leave blank to keep current)</span>}
+          <label htmlFor="api-key" className="block text-body font-medium text-foreground">
+            API Key {settings?.hasApiKey && <span className="text-caption text-muted-foreground">(leave blank to keep current)</span>}
           </label>
           <div className="relative">
             <input
@@ -140,13 +141,13 @@ export function ConnectionSection({
 
       {/* Model Slots */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-4 text-sm font-semibold text-foreground">Model Configuration</h3>
+        <h3 className="mb-4 text-body font-semibold text-foreground">Model Configuration</h3>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label htmlFor="model-a" className="text-sm font-medium text-foreground">
+            <label htmlFor="model-a" className="block text-body font-medium text-foreground">
               Model Slot A
               {form.activeModelSlot === 'a' && (
-                <span className="ml-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                <span className="ml-1.5 rounded-full bg-success-soft px-2 py-0.5 text-micro font-semibold text-success-strong">
                   Active
                 </span>
               )}
@@ -161,10 +162,10 @@ export function ConnectionSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="model-b" className="text-sm font-medium text-foreground">
+            <label htmlFor="model-b" className="block text-body font-medium text-foreground">
               Model Slot B
               {form.activeModelSlot === 'b' && (
-                <span className="ml-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                <span className="ml-1.5 rounded-full bg-success-soft px-2 py-0.5 text-micro font-semibold text-success-strong">
                   Active
                 </span>
               )}
@@ -180,12 +181,12 @@ export function ConnectionSection({
           </div>
         </div>
         <div className="mt-4 space-y-1.5">
-          <label htmlFor="active-slot" className="text-sm font-medium text-foreground">Active Slot</label>
+          <label htmlFor="active-slot" className="block text-body font-medium text-foreground">Active Slot</label>
           <select
             id="active-slot"
             value={form.activeModelSlot}
             onChange={(e) => setForm({ ...form, activeModelSlot: e.target.value as 'a' | 'b' })}
-            className="h-9 w-48 rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={cn(filterClass, 'w-48')}
           >
             <option value="a">Slot A{form.modelSlotA ? ` — ${form.modelSlotA}` : ''}</option>
             <option value="b">Slot B{form.modelSlotB ? ` — ${form.modelSlotB}` : ''}</option>
@@ -195,7 +196,7 @@ export function ConnectionSection({
 
       {/* Actions */}
       <div className="flex items-center gap-3">
-        <Button onClick={handleSave} disabled={isPending}>
+        <Button variant="brand" onClick={handleSave} disabled={isPending}>
           {isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {isPending ? 'Saving...' : 'Save Connection'}
         </Button>
@@ -208,8 +209,8 @@ export function ConnectionSection({
       {testResult && (
         <div
           className={cn(
-            'flex items-center gap-2 text-xs',
-            testResult.success ? 'text-emerald-600' : 'text-destructive',
+            'flex items-center gap-2 text-caption',
+            testResult.success ? 'text-success-strong' : 'text-destructive',
           )}
         >
           {testResult.success ? (

@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils'
 import { inputClass, isDuplicateName, deduplicateBulk, Empty } from './content-helpers'
 
 import type { getAdminContentData } from '@/lib/admin-content.functions'
+import { toast } from '@/components/ui/sonner'
+import { Modal, PanelActions } from '@/components/admin/panel'
 type Font = Awaited<ReturnType<typeof getAdminContentData>>['fonts'][number]
 
 type FontFormState = {
@@ -98,6 +100,8 @@ export function FontsSection({ items }: { items: Font[] }) {
       })
       await router.invalidate()
       cancel()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save')
     } finally {
       setIsPending(false)
     }
@@ -148,11 +152,15 @@ export function FontsSection({ items }: { items: Font[] }) {
 
   return (
     <div>
-      {isBulkImporting && (
-        <div className="mb-6 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-3 text-sm font-semibold text-foreground">Bulk Import Font Previews</h3>
+      <Modal
+        open={isBulkImporting}
+        onClose={() => setIsBulkImporting(false)}
+        busy={bulkPending}
+        title="Bulk import font previews"
+        className="sm:max-w-2xl"
+      >
           <div className="mb-4 space-y-1.5">
-            <label className="text-sm font-medium text-foreground" htmlFor="bulk-font-category">Category</label>
+            <label className="block text-body font-medium text-foreground" htmlFor="bulk-font-category">Category</label>
             <input
               type="text"
               id="bulk-font-category"
@@ -161,14 +169,14 @@ export function FontsSection({ items }: { items: Font[] }) {
               placeholder="e.g. serif, handwriting, display"
               className={cn(inputClass, 'w-64')}
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               Each image creates an inactive font record. Edit each one to set the font file URL before activating.
             </p>
           </div>
           {bulkPending ? (
             <div className="flex items-center justify-center gap-2 py-10">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">
+              <span className="text-body text-muted-foreground">
                 Creating font records...{bulkSkipped > 0 && ` (${bulkSkipped} duplicate${bulkSkipped === 1 ? '' : 's'} skipped)`}
               </span>
             </div>
@@ -179,17 +187,19 @@ export function FontsSection({ items }: { items: Font[] }) {
               onCancel={() => setIsBulkImporting(false)}
             />
           )}
-        </div>
-      )}
+      </Modal>
 
-      {isAdding && (
-        <div className="mb-6 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-4 text-sm font-semibold text-foreground">
-            {editItem ? 'Edit Font' : 'Add Font'}
-          </h3>
-          <div className="grid grid-cols-2 gap-4">
+      <Modal
+        open={isAdding}
+        onClose={cancel}
+        busy={isPending}
+        title={editItem ? 'Edit font' : 'Add font'}
+        className="sm:max-w-xl"
+        footer={<PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name || !form.familyName || !form.fileUrl} />}
+      >
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="font-name">Display Name *</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="font-name">Display Name *</label>
               <input
                 type="text"
                 id="font-name"
@@ -198,10 +208,10 @@ export function FontsSection({ items }: { items: Font[] }) {
                 placeholder="e.g. Playfair Display"
                 className={nameError ? cn(inputClass, 'border-destructive focus-visible:ring-destructive') : inputClass}
               />
-              {nameError && <p className="text-xs text-destructive">{nameError}</p>}
+              {nameError && <p className="text-caption text-destructive">{nameError}</p>}
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="font-family">Family Name *</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="font-family">Family Name *</label>
               <input
                 type="text"
                 id="font-family"
@@ -214,7 +224,7 @@ export function FontsSection({ items }: { items: Font[] }) {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="font-file">
+              <label className="block text-body font-medium text-foreground" htmlFor="font-file">
                 Font File URL or Google Fonts ID <span className="text-destructive">*</span>
               </label>
               <input
@@ -233,7 +243,7 @@ export function FontsSection({ items }: { items: Font[] }) {
               folder="fonts"
             />
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="font-category">Category</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="font-category">Category</label>
               <input
                 type="text"
                 id="font-category"
@@ -246,7 +256,7 @@ export function FontsSection({ items }: { items: Font[] }) {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="font-order">Display Order</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="font-order">Display Order</label>
               <input
                 type="number"
                 id="font-order"
@@ -258,51 +268,32 @@ export function FontsSection({ items }: { items: Font[] }) {
               />
             </div>
           </div>
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-5">
             <ToggleField
               label="Active"
               checked={form.isActive}
               onChange={(v) => setForm({ ...form, isActive: v })}
             />
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={cancel} disabled={isPending}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSave}
-                disabled={
-                  isPending ||
-                  !form.name ||
-                  !form.familyName ||
-                  !form.fileUrl
-                }
-              >
-                {isPending ? 'Saving...' : 'Save'}
-              </Button>
-            </div>
           </div>
-        </div>
-      )}
+      </Modal>
 
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {items.length} {items.length === 1 ? 'font' : 'fonts'}
         </p>
-        {!isAdding && !isBulkImporting && (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setIsBulkImporting(true)} className="gap-1.5">
+            <Button variant="outline" onClick={() => setIsBulkImporting(true)}>
               <Upload className="size-3.5" />
-              Bulk Import
+              Bulk import
             </Button>
-            <Button size="sm" onClick={openAdd} className="gap-1.5">
+            <Button variant="brand" onClick={openAdd}>
               <Plus className="size-3.5" />
               Add font
             </Button>
           </div>
-        )}
       </div>
 
-      {items.length === 0 && !isAdding ? (
+      {items.length === 0 ? (
         <Empty label="No fonts yet" />
       ) : (
         <div className="rounded-xl border border-border bg-card divide-y divide-border">
@@ -344,8 +335,8 @@ function FontRow({
   return (
     <div className="group flex items-center gap-4 px-5 py-3.5">
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground">{item.name}</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-body font-medium text-foreground">{item.name}</p>
+        <p className="text-caption text-muted-foreground">
           {item.familyName}
           {item.category ? ` . ${item.category}` : ''}
         </p>
@@ -353,17 +344,17 @@ function FontRow({
 
       <div className="flex items-center gap-3">
         {item.fileUrl === 'pending' ? (
-          <span className="flex items-center gap-1 text-xs text-amber-600">
+          <span className="flex items-center gap-1 text-caption text-warning-strong">
             <AlertCircle className="size-3" />
             Needs URL
           </span>
         ) : item.isActive ? (
-          <span className="flex items-center gap-1 text-xs text-emerald-600">
+          <span className="flex items-center gap-1 text-caption text-success-strong">
             <Eye className="size-3" />
             Active
           </span>
         ) : (
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1 text-caption text-muted-foreground">
             <EyeOff className="size-3" />
             Hidden
           </span>
@@ -371,25 +362,25 @@ function FontRow({
 
         {confirmDelete ? (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-destructive">Delete?</span>
+            <span className="text-caption text-destructive">Delete?</span>
             <button
               type="button"
               onClick={onConfirmDelete}
               disabled={isPending}
-              className="text-xs font-semibold text-destructive hover:underline"
+              className="text-caption font-semibold text-destructive hover:underline"
             >
               Yes
             </button>
             <button
               type="button"
               onClick={onCancelDelete}
-              className="text-xs text-muted-foreground hover:underline"
+              className="text-caption text-muted-foreground hover:underline"
             >
               No
             </button>
           </div>
         ) : (
-          <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex gap-1 ">
             <button
               type="button"
               onClick={onEdit}

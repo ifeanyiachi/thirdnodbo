@@ -1,6 +1,7 @@
 import { COUNTRY_OPTIONS } from '@/lib/country'
-import { Button } from '@/components/ui/button'
 import { INPUT_CLASS } from './vendor-detail-constants'
+import { fieldClass, textareaFieldClass } from '@/components/ui/input'
+import { SidePanel, PanelActions } from '@/components/admin/panel'
 
 type VendorFormState = {
   name: string
@@ -13,7 +14,8 @@ type VendorFormState = {
   isActive: boolean
 }
 
-type VendorEditFormProps = {
+type VendorEditPanelProps = {
+  open: boolean
   vendorForm: VendorFormState
   setVendorForm: React.Dispatch<React.SetStateAction<VendorFormState>>
   vendorIsActive: boolean
@@ -22,19 +24,26 @@ type VendorEditFormProps = {
   onCancel: () => void
 }
 
-export function VendorEditForm({
+export function VendorEditPanel({
+  open,
   vendorForm,
   setVendorForm,
   vendorIsActive,
   isPending,
   onSave,
   onCancel,
-}: VendorEditFormProps) {
+}: VendorEditPanelProps) {
   return (
-    <>
-      <div className="grid grid-cols-3 gap-4">
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Business Name *</label>
+    <SidePanel
+      open={open}
+      onClose={onCancel}
+      busy={isPending}
+      title="Edit vendor"
+      footer={<PanelActions onCancel={onCancel} onSave={onSave} saving={isPending} disabled={!vendorForm.name.trim()} />}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className="block text-body font-medium text-foreground">Business Name *</label>
           <input
             type="text"
             className={INPUT_CLASS}
@@ -45,7 +54,7 @@ export function VendorEditForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Country *</label>
+          <label className="block text-body font-medium text-foreground">Country *</label>
           <select
             value={vendorForm.countryCode}
             onChange={(e) =>
@@ -54,7 +63,7 @@ export function VendorEditForm({
                 countryCode: e.target.value,
               })
             }
-            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={fieldClass}
           >
             {COUNTRY_OPTIONS.map((c) => (
               <option key={c.code} value={c.code}>
@@ -64,7 +73,7 @@ export function VendorEditForm({
           </select>
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Currency *</label>
+          <label className="block text-body font-medium text-foreground">Currency *</label>
           <select
             value={vendorForm.currencyCode}
             onChange={(e) =>
@@ -73,7 +82,7 @@ export function VendorEditForm({
                 currencyCode: e.target.value,
               })
             }
-            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={fieldClass}
           >
             <option value="NGN">NGN</option>
             <option value="USD">USD</option>
@@ -82,7 +91,7 @@ export function VendorEditForm({
           </select>
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Contact Name</label>
+          <label className="block text-body font-medium text-foreground">Contact Name</label>
           <input
             type="text"
             className={INPUT_CLASS}
@@ -96,7 +105,7 @@ export function VendorEditForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Contact Email</label>
+          <label className="block text-body font-medium text-foreground">Contact Email</label>
           <input
             type="email"
             className={INPUT_CLASS}
@@ -110,7 +119,7 @@ export function VendorEditForm({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Contact Phone</label>
+          <label className="block text-body font-medium text-foreground">Contact Phone</label>
           <input
             type="text"
             className={INPUT_CLASS}
@@ -123,20 +132,19 @@ export function VendorEditForm({
             }
           />
         </div>
-        <div className="col-span-3 space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Notes</label>
+        <div className="sm:col-span-2 space-y-1.5">
+          <label className="block text-body font-medium text-foreground">Notes</label>
           <textarea
             value={vendorForm.notes}
             onChange={(e) =>
               setVendorForm({ ...vendorForm, notes: e.target.value })
             }
             rows={2}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={textareaFieldClass}
           />
         </div>
       </div>
-      <div className="mt-4 flex items-center justify-between">
-        <label className="flex items-center gap-2">
+        <label className="mt-4 flex flex-wrap items-center gap-2">
           <input
             type="checkbox"
             checked={vendorForm.isActive}
@@ -146,28 +154,15 @@ export function VendorEditForm({
                 isActive: e.target.checked,
               })
             }
-            className="rounded border-border"
+            className="size-4 accent-brand"
           />
-          <span className="text-sm text-foreground">Active</span>
+          <span className="text-body text-foreground">Active</span>
           {vendorIsActive && !vendorForm.isActive && (
-            <span className="text-xs text-amber-600">
+            <span className="text-caption text-warning-strong">
               This will archive all products under this vendor
             </span>
           )}
         </label>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={onCancel}
-            disabled={isPending}
-          >
-            Cancel
-          </Button>
-          <Button onClick={onSave} disabled={isPending}>
-            {isPending ? 'Saving...' : 'Save'}
-          </Button>
-        </div>
-      </div>
-    </>
+    </SidePanel>
   )
 }

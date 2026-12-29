@@ -15,6 +15,7 @@ import { DefaultDesignSection } from '@/components/admin/content/default-design-
 import { ThemePresetsSection } from '@/components/admin/content/theme-presets-section'
 import { GroupCoverSection } from '@/components/admin/content/group-cover-section'
 import { requirePageRole } from '@/lib/page-role'
+import { Page, PageHeader } from '@/components/admin/page'
 
 export const Route = createFileRoute('/_admin/content')({
   beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
@@ -34,19 +35,15 @@ function ContentPage() {
   const { assets, coverDesigns, swatches, fonts, successHeadings, defaultDesign, themePresets } = Route.useLoaderData()
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Content & Customization
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Manage backgrounds, nod designs, fonts, and messages
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title={<>Content & Customization</>}
+        description="Manage backgrounds, nod designs, fonts, and messages"
+      />
 
-      <div className="flex-1 px-8 py-6">
+      <div className="mt-6">
         <Tabs defaultValue="backgrounds">
-          <TabsList className="mb-6">
+          <TabsList variant="line">
             <TabsTrigger value="backgrounds">
               Backgrounds
               <CountBadge count={assets.length} />
@@ -108,6 +105,6 @@ function ContentPage() {
 
         </Tabs>
       </div>
-    </div>
+    </Page>
   )
 }

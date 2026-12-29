@@ -12,6 +12,7 @@ import {
   ThemePreview, backgroundStyle, fontFamily, paperStyle, useFontFace,
   type Asset, type Font, type Swatch,
 } from './theme-preview'
+import { SidePanel, PanelActions, PanelError } from '@/components/admin/panel'
 
 type PresetForm = Omit<ThemePreset, 'id'> & { id?: string }
 
@@ -78,26 +79,40 @@ export function ThemePresetsSection({
     <section aria-labelledby="theme-presets-heading">
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h2 id="theme-presets-heading" className="text-base font-semibold text-foreground">Theme presets</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
+          <h2 id="theme-presets-heading" className="text-body-lg font-semibold text-foreground">Theme presets</h2>
+          <p className="mt-0.5 text-body text-muted-foreground">
             Each new nod opens on a random active preset. Senders can switch between them.
           </p>
         </div>
-        {!form && (
-          <Button size="sm" className="gap-1.5" onClick={() => { setError(''); setForm(EMPTY_FORM) }}>
-            <Plus className="size-3.5" />
-            New preset
-          </Button>
-        )}
+        <Button variant="brand" onClick={() => { setError(''); setForm(EMPTY_FORM) }}>
+          <Plus />
+          New preset
+        </Button>
       </div>
 
-      {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
+      {error && !form && <p role="alert" className="mb-4 text-body text-destructive">{error}</p>}
 
-      {form && (
-        <div className="mb-6 grid gap-8 rounded-xl border border-border bg-card p-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <SidePanel
+        open={form !== null}
+        onClose={() => { setError(''); setForm(null) }}
+        busy={isPending}
+        title={form?.id ? 'Edit preset' : 'New preset'}
+        className="sm:max-w-3xl"
+        footer={
+          <PanelActions
+            onCancel={() => { setError(''); setForm(null) }}
+            onSave={handleSave}
+            saving={isPending}
+            disabled={!form?.name.trim()}
+          />
+        }
+      >
+        {form && (
+        <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_300px]">
           <div className="space-y-5">
+            <PanelError>{error}</PanelError>
             <div className="space-y-1.5">
-              <label htmlFor="preset-name" className="text-sm font-medium text-foreground">Name *</label>
+              <label htmlFor="preset-name" className="block text-body font-medium text-foreground">Name *</label>
               <input
                 id="preset-name"
                 value={form.name}
@@ -110,7 +125,7 @@ export function ThemePresetsSection({
             <Picker label="Background" items={backgrounds} selectedId={form.backgroundId} onSelect={(backgroundId) => setForm({ ...form, backgroundId })} tileStyle={backgroundStyle} />
             <Picker label="Nod paper" items={papers} selectedId={form.swatchId} onSelect={(swatchId) => setForm({ ...form, swatchId })} tileStyle={paperStyle} />
             <fieldset>
-              <legend className="mb-2 text-sm font-medium text-foreground">Font</legend>
+              <legend className="mb-2 text-body font-medium text-foreground">Font</legend>
               <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto p-1">
                 <FontOption font={null} selected={!form.fontId} onSelect={() => setForm({ ...form, fontId: null })} />
                 {activeFonts.map((f) => (
@@ -118,23 +133,18 @@ export function ThemePresetsSection({
                 ))}
               </div>
             </fieldset>
-            <div className="flex items-center justify-between">
-              <ToggleField label="Active" checked={form.isActive} onChange={(isActive) => setForm({ ...form, isActive })} />
-              <div className="flex gap-2">
-                <Button variant="outline" disabled={isPending} onClick={() => { setError(''); setForm(null) }}>Cancel</Button>
-                <Button disabled={isPending || !form.name.trim()} onClick={handleSave}>{isPending ? 'Saving...' : 'Save preset'}</Button>
-              </div>
-            </div>
+            <ToggleField label="Active" checked={form.isActive} onChange={(isActive) => setForm({ ...form, isActive })} />
           </div>
           <div>
-            <p className="mb-2 text-sm font-medium text-foreground">Preview</p>
+            <p className="mb-2 text-body font-medium text-foreground">Preview</p>
             <ThemePreview {...partsOf(form)} />
           </div>
         </div>
-      )}
+        )}
+      </SidePanel>
 
       {presets.length === 0 ? (
-        !form && <Empty label="No presets yet. New nods use the default design below." />
+        <Empty label="No presets yet. New nods use the default design below." />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {presets.map((preset) => (
@@ -144,17 +154,17 @@ export function ThemePresetsSection({
               </div>
               <div className="p-3">
                 <div className="flex items-center gap-1">
-                  <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{preset.name}</p>
+                  <p className="min-w-0 flex-1 truncate text-body font-medium text-foreground">{preset.name}</p>
                   {!preset.isActive && <EyeOff aria-label="Inactive" className="size-3.5 text-muted-foreground" />}
                   <IconButton label={`Preview ${preset.name}`} onClick={() => setPreviewing(preset)}><Eye className="size-3.5" /></IconButton>
                   <IconButton label={`Edit ${preset.name}`} onClick={() => { setError(''); setForm(preset) }}><Pencil className="size-3.5" /></IconButton>
                   <IconButton label={`Delete ${preset.name}`} onClick={() => setConfirmDeleteId(preset.id)}><Trash2 className="size-3.5" /></IconButton>
                 </div>
                 {missingPart(preset) && (
-                  <p className="mt-1 text-xs text-destructive">Not shown to senders: part of it was removed or turned off.</p>
+                  <p className="mt-1 text-caption text-destructive">Not shown to senders: part of it was removed or turned off.</p>
                 )}
                 {confirmDeleteId === preset.id && (
-                  <div className="mt-2 flex items-center gap-3 text-xs">
+                  <div className="mt-2 flex items-center gap-3 text-caption">
                     <span className="flex-1 text-destructive">Delete this preset?</span>
                     <button type="button" disabled={isPending} className="font-semibold text-destructive hover:underline" onClick={() => void run(() => deleteThemePreset({ data: preset.id }), () => setConfirmDeleteId(null))}>Delete</button>
                     <button type="button" className="text-muted-foreground hover:underline" onClick={() => setConfirmDeleteId(null)}>Keep</button>
@@ -205,7 +215,7 @@ function Picker<T extends { id: string; name: string }>({
 }) {
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-medium text-foreground">
+      <legend className="mb-2 text-body font-medium text-foreground">
         {label} <span className="font-normal text-muted-foreground">{items.find((i) => i.id === selectedId)?.name ?? 'Default'}</span>
       </legend>
       <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto p-1">
@@ -219,11 +229,11 @@ function Picker<T extends { id: string; name: string }>({
               aria-label={`${label}: ${item?.name ?? 'Default'}`}
               aria-pressed={selected}
               onClick={() => onSelect(item?.id ?? null)}
-              className={cn('relative size-14 rounded-lg border border-border', selected && 'ring-2 ring-foreground ring-offset-2 ring-offset-card')}
+              className={cn('relative size-14 rounded-lg border border-border', selected && 'ring-2 ring-brand ring-offset-2 ring-offset-card')}
               style={tileStyle(item)}
             >
               {selected && (
-                <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-foreground text-background">
+                <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-brand text-brand-foreground">
                   <Check className="size-2.5" />
                 </span>
               )}
@@ -242,7 +252,7 @@ function FontOption({ font, selected, onSelect }: { font: Font | null; selected:
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className={cn('rounded-lg border border-border px-3 py-2 text-sm', selected && 'ring-2 ring-foreground')}
+      className={cn('rounded-lg border border-border px-3 py-2 text-body', selected && 'ring-2 ring-brand')}
       style={{ fontFamily: fontFamily(font) }}
     >
       {font?.name ?? 'Default'}

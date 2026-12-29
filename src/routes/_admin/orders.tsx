@@ -1,9 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useCallback } from 'react'
 import {
-  Search,
-  ChevronDown,
-  ChevronUp,
   Package,
   CreditCard,
   Truck,
@@ -30,6 +27,10 @@ import { cn, formatRelativeDate, formatPrice } from '@/lib/utils'
 import { RequireRole, useHasRole } from '@/components/admin/require-role'
 import { withCode } from '@/components/admin/confirm-code'
 import { toast } from '@/components/ui/sonner'
+import { fieldClass, filterClass, textareaFieldClass } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Page, PageHeader, Toolbar, SearchField, EmptyState, Pagination, DataTable, THead, Th, TBody, Td, OpenRow, OpenCell } from '@/components/admin/page'
+import { Modal, SidePanel, PanelActions } from '@/components/admin/panel'
 
 export const Route = createFileRoute('/_admin/orders')({
   loader: () => getAdminOrders({ data: {} }),
@@ -53,7 +54,7 @@ function OrdersPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [loading, setLoading] = useState(false)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [detail, setDetail] = useState<OrderDetail | null>(null)
 
   const fetchOrders = useCallback(
@@ -80,27 +81,32 @@ function OrdersPage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setExpandedId(null)
+    setOpenId(null)
     setDetail(null)
     fetchOrders({ page: 1 })
   }
 
   const handleStatusFilterChange = (value: string) => {
     setStatusFilter(value)
-    setExpandedId(null)
+    setOpenId(null)
     setDetail(null)
     fetchOrders({ status: value, page: 1 })
   }
 
-  const toggleExpand = async (orderId: string) => {
-    if (expandedId === orderId) {
-      setExpandedId(null)
-      setDetail(null)
-      return
+  const close = () => {
+    setOpenId(null)
+    setDetail(null)
+  }
+
+  const open = async (orderId: string) => {
+    setDetail(null)
+    setOpenId(orderId)
+    try {
+      setDetail(await getAdminOrderDetail({ data: { orderId } }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not open the order')
+      setOpenId(null)
     }
-    setExpandedId(orderId)
-    const d = await getAdminOrderDetail({ data: { orderId } })
-    setDetail(d)
   }
 
   const handleStatusChange = async (orderId: string, status: string) => {
@@ -180,34 +186,19 @@ function OrdersPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto px-8 pb-8 pt-7">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            Orders
-          </h1>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-            {total}
-          </span>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        title="Orders"
+        count={total}
+      />
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <form onSubmit={handleSearch} className="relative flex-1 sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search order number, customer..."
-            className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
-          />
-        </form>
+      <Toolbar>
+        <SearchField value={search} onChange={setSearch} onSubmit={handleSearch} placeholder="Search order number, customer..." />
 
         <select
           value={statusFilter}
           onChange={(e) => handleStatusFilterChange(e.target.value)}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All statuses</option>
           <option value="pending">Pending</option>
@@ -218,90 +209,96 @@ function OrdersPage() {
           <option value="cancelled">Cancelled</option>
           <option value="refunded">Refunded</option>
         </select>
-      </div>
+      </Toolbar>
 
-      <div className="mt-5 space-y-1">
-        {ordersList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-            <Package className="size-8 text-muted-foreground/40" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              No orders found.
-            </p>
-          </div>
-        ) : (
-          ordersList.map((order) => (
-            <div key={order.id}>
-              <OrderRowItem
-                order={order}
-                expanded={expandedId === order.id}
-                onToggle={() => toggleExpand(order.id)}
-              />
-              {expandedId === order.id && detail && (
-                <OrderDetailPanel
-                  detail={detail}
-                  onStatusChange={handleStatusChange}
-                  onItemFulfillment={handleItemFulfillment}
-                  onRefund={handleRefund}
-                  onNotesUpdate={handleNotesUpdate}
-                  onCancel={handleCancel}
-                />
-              )}
-            </div>
-          ))
-        )}
-      </div>
-
-      {totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-4">
-          <button
-            type="button"
-            disabled={page <= 1 || loading}
-            onClick={() => {
-              setExpandedId(null)
-              setDetail(null)
-              fetchOrders({ page: page - 1 })
-            }}
-            className="rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            Previous
-          </button>
-          <span className="text-xs tabular-nums text-muted-foreground">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages || loading}
-            onClick={() => {
-              setExpandedId(null)
-              setDetail(null)
-              fetchOrders({ page: page + 1 })
-            }}
-            className="rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            Next
-          </button>
-        </div>
+      {ordersList.length === 0 ? (
+        <EmptyState icon={Package} title="No orders found" />
+      ) : (
+        <DataTable>
+          <THead>
+            <Th>Order</Th>
+            <Th>Customer</Th>
+            <Th>Status</Th>
+            <Th className="hidden md:table-cell">Payment</Th>
+            <Th className="text-right">Total</Th>
+            <Th className="hidden lg:table-cell">Placed</Th>
+            <Th><span className="sr-only">Open</span></Th>
+          </THead>
+          <TBody>
+            {ordersList.map((order) => (
+              <OpenRow key={order.id} selected={openId === order.id} onOpen={() => open(order.id)}>
+                <Td>
+                  <p className="font-medium whitespace-nowrap text-foreground">{order.orderNumber || order.id.slice(0, 8)}</p>
+                  <p className="text-caption text-muted-foreground">
+                    {order.itemCount} item{order.itemCount !== 1 ? 's' : ''}
+                  </p>
+                </Td>
+                <Td>
+                  <p className="text-foreground">{order.userName ?? 'Unknown'}</p>
+                  <p className="text-caption text-muted-foreground">{order.userEmail}</p>
+                </Td>
+                <Td><StatusBadge status={order.status} /></Td>
+                <Td className="hidden md:table-cell"><PaymentBadge status={order.paymentStatus} /></Td>
+                <Td className="text-right font-medium whitespace-nowrap tabular-nums">
+                  {formatPrice(order.total ?? '0', order.currencyCode ?? 'NGN')}
+                </Td>
+                <Td className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                  {formatRelativeDate(order.createdAt)}
+                </Td>
+                <OpenCell label={`Open order ${order.orderNumber || order.id.slice(0, 8)}`} onOpen={() => open(order.id)} />
+              </OpenRow>
+            ))}
+          </TBody>
+        </DataTable>
       )}
-    </div>
+
+      <SidePanel
+        open={openId !== null}
+        onClose={close}
+        closeOnOutsideClick
+        title={detail ? `Order ${detail.order.orderNumber ?? detail.order.id.slice(0, 8)}` : 'Order'}
+        description={ordersList.find((o) => o.id === openId)?.userEmail}
+        className="sm:max-w-3xl"
+      >
+        {detail ? (
+          <OrderDetailPanel
+            detail={detail}
+            onStatusChange={handleStatusChange}
+            onItemFulfillment={handleItemFulfillment}
+            onRefund={handleRefund}
+            onNotesUpdate={handleNotesUpdate}
+            onCancel={handleCancel}
+          />
+        ) : (
+          <p className="text-muted-foreground">Loading...</p>
+        )}
+      </SidePanel>
+
+      <Pagination page={page} totalPages={totalPages} loading={loading} onPage={(next) => {
+              setOpenId(null)
+              setDetail(null)
+              fetchOrders({ page: next })
+            }} />
+    </Page>
   )
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: 'bg-yellow-100 text-yellow-800',
-  confirmed: 'bg-blue-100 text-blue-800',
-  processing: 'bg-indigo-100 text-indigo-800',
-  shipped: 'bg-purple-100 text-purple-800',
-  delivered: 'bg-green-100 text-green-800',
-  cancelled: 'bg-red-100 text-red-800',
-  refunded: 'bg-gray-200 text-gray-700',
+  pending: 'bg-warning-soft text-warning-strong',
+  confirmed: 'bg-info-soft text-info-strong',
+  processing: 'bg-info-soft text-info-strong',
+  shipped: 'bg-contributor-soft text-contributor-strong',
+  delivered: 'bg-success-soft text-success-strong',
+  cancelled: 'bg-destructive-soft text-destructive-strong',
+  refunded: 'bg-muted text-muted-foreground',
 }
 
 const PAYMENT_STATUS_COLORS: Record<string, string> = {
-  pending: 'bg-yellow-100 text-yellow-800',
-  completed: 'bg-green-100 text-green-800',
-  failed: 'bg-red-100 text-red-800',
-  refunded: 'bg-gray-200 text-gray-700',
-  partially_refunded: 'bg-amber-100 text-amber-800',
+  pending: 'bg-warning-soft text-warning-strong',
+  completed: 'bg-success-soft text-success-strong',
+  failed: 'bg-destructive-soft text-destructive-strong',
+  refunded: 'bg-muted text-muted-foreground',
+  partially_refunded: 'bg-warning-soft text-warning-strong',
 }
 
 function StatusBadge({ status }: { status: string | null }) {
@@ -309,7 +306,7 @@ function StatusBadge({ status }: { status: string | null }) {
   return (
     <span
       className={cn(
-        'inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize',
+        'inline-flex rounded-full px-2 py-0.5 text-micro font-semibold capitalize',
         STATUS_COLORS[s] ?? 'bg-muted text-muted-foreground',
       )}
     >
@@ -323,70 +320,12 @@ function PaymentBadge({ status }: { status: string | null }) {
   return (
     <span
       className={cn(
-        'inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize',
+        'inline-flex rounded-full px-2 py-0.5 text-micro font-semibold capitalize',
         PAYMENT_STATUS_COLORS[s] ?? 'bg-muted text-muted-foreground',
       )}
     >
       {s.replace('_', ' ')}
     </span>
-  )
-}
-
-function OrderRowItem({
-  order,
-  expanded,
-  onToggle,
-}: {
-  order: OrderRow
-  expanded: boolean
-  onToggle: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className={cn(
-        'flex w-full items-center gap-4 rounded-xl border px-5 py-3.5 text-left transition-colors',
-        expanded
-          ? 'border-ring bg-muted/60'
-          : 'border-border bg-card hover:bg-muted/40',
-      )}
-    >
-      <div className="flex size-9 items-center justify-center rounded-full bg-muted ring-1 ring-border">
-        <Package className="size-4 text-muted-foreground" />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-foreground">
-          {order.orderNumber || order.id.slice(0, 8)}
-          <span className="ml-2 text-xs text-muted-foreground">
-            {order.itemCount} item{order.itemCount !== 1 ? 's' : ''}
-          </span>
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {order.userName ?? 'Unknown'} &middot; {order.userEmail}
-        </p>
-      </div>
-
-      <div className="hidden items-center gap-2 sm:flex">
-        <StatusBadge status={order.status} />
-        <PaymentBadge status={order.paymentStatus} />
-      </div>
-
-      <span className="hidden text-sm font-semibold tabular-nums text-foreground md:block">
-        {formatPrice(order.total ?? '0', order.currencyCode ?? 'NGN')}
-      </span>
-
-      <span className="hidden text-[11px] tabular-nums text-muted-foreground lg:block">
-        {formatRelativeDate(order.createdAt)}
-      </span>
-
-      {expanded ? (
-        <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
-      ) : (
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-      )}
-    </button>
   )
 }
 
@@ -419,8 +358,7 @@ function OrderDetailPanel({
   const canEdit = useHasRole('admin')
 
   return (
-    <div className="mb-2 ml-5 rounded-b-xl border border-t-0 border-border bg-card px-6 py-5">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Left column */}
         <div className="space-y-5">
           <OrderSummarySection order={order} />
@@ -445,7 +383,6 @@ function OrderDetailPanel({
           <InternalNotesSection order={order} onNotesUpdate={onNotesUpdate} />
         </div>
       </div>
-    </div>
   )
 }
 
@@ -456,8 +393,8 @@ function OrderSummarySection({
 }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-foreground">Order Summary</h3>
-      <div className="mt-2 space-y-1.5 text-sm">
+      <h3 className="text-body font-semibold text-foreground">Order Summary</h3>
+      <div className="mt-2 space-y-1.5 text-body">
         <InfoRow icon={Hash} label="Order" value={order.orderNumber ?? '—'} />
         <InfoRow
           icon={Clock}
@@ -475,7 +412,7 @@ function OrderSummarySection({
           }
         />
         <div className="mt-3 rounded-lg bg-muted/50 p-3">
-          <div className="space-y-1 text-xs">
+          <div className="space-y-1 text-caption">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Subtotal</span>
               <span className="text-foreground">
@@ -493,7 +430,7 @@ function OrderSummarySection({
             {Number(order.discountAmount ?? 0) > 0 && (
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Discount</span>
-                <span className="text-green-600">
+                <span className="text-success-strong">
                   -{formatPrice(order.discountAmount ?? '0', order.currencyCode ?? 'NGN')}
                 </span>
               </div>
@@ -520,11 +457,11 @@ function ShippingAddressSection({
 
   return (
     <div>
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+      <h3 className="flex items-center gap-1.5 text-body font-semibold text-foreground">
         <MapPin className="size-3.5" />
         Shipping Address
       </h3>
-      <div className="mt-2 rounded-lg bg-muted/50 p-3 text-xs text-foreground">
+      <div className="mt-2 rounded-lg bg-muted/50 p-3 text-caption text-foreground">
         {address.name && <p className="font-medium">{address.name}</p>}
         {/* The app saves the street as `address`; older orders used line1. */}
         {(address.address ?? address.line1) && <p>{address.address ?? address.line1}</p>}
@@ -559,7 +496,7 @@ function LineItemsSection({
 }) {
   return (
     <div>
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+      <h3 className="flex items-center gap-1.5 text-body font-semibold text-foreground">
         <Package className="size-3.5" />
         Line Items ({items.length})
       </h3>
@@ -625,7 +562,7 @@ function LineItemCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="truncate text-xs font-medium text-foreground">
+            <p className="truncate text-caption font-medium text-foreground">
               {itemName}
               {item.variantName && (
                 <span className="ml-1 text-muted-foreground">
@@ -633,11 +570,11 @@ function LineItemCard({
                 </span>
               )}
             </p>
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground capitalize">
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-micro font-medium text-muted-foreground capitalize">
               {item.itemType?.replace('_', ' ')}
             </span>
           </div>
-          <div className="mt-0.5 flex items-center gap-3 text-[11px] text-muted-foreground">
+          <div className="mt-0.5 flex items-center gap-3 text-micro text-muted-foreground">
             {itemSku && <span>SKU: {itemSku}</span>}
             <span>Qty: {item.quantity}</span>
             <span>
@@ -651,93 +588,83 @@ function LineItemCard({
         <StatusBadge status={item.fulfillmentStatus} />
       </div>
 
-      {item.trackingNumber && !editing && (
-        <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+      {item.trackingNumber && (
+        <div className="mt-2 flex items-center gap-2 text-micro text-muted-foreground">
           <Truck className="size-3" />
           {item.carrier && <span>{item.carrier}:</span>}
           <span className="font-mono">{item.trackingNumber}</span>
         </div>
       )}
 
-      {!editing &&
-        item.fulfillmentStatus !== 'delivered' &&
+      {item.fulfillmentStatus !== 'delivered' &&
         item.fulfillmentStatus !== 'cancelled' &&
         item.fulfillmentStatus !== 'refunded' && (
           <div className="mt-2 flex gap-2">
             <RequireRole>
-              <button
+              <Button
                 type="button"
                 onClick={() => setEditing(true)}
-                className="rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                variant="outline" size="xs"
               >
                 <Truck className="mr-1 inline size-3" />
                 {item.fulfillmentStatus === 'shipped'
                   ? 'Mark Delivered'
                   : 'Update Fulfillment'}
-              </button>
+              </Button>
             </RequireRole>
           </div>
         )}
 
-      {editing && (
-        <div className="mt-3 space-y-2 rounded-lg bg-muted/50 p-3">
-          {item.fulfillmentStatus !== 'shipped' && (
-            <>
-              <div className="flex gap-2">
-                <input
-                  value={carrier}
-                  onChange={(e) => setCarrier(e.target.value)}
-                  placeholder="Carrier (e.g. DHL, FedEx)"
-                  className="h-7 flex-1 rounded-md border border-border bg-background px-2 text-xs text-foreground"
-                />
-                <input
-                  value={trackingNumber}
-                  onChange={(e) => setTrackingNumber(e.target.value)}
-                  placeholder="Tracking number"
-                  className="h-7 flex-1 rounded-md border border-border bg-background px-2 text-xs font-mono text-foreground"
-                />
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => handleSaveTracking('shipped')}
-                  className="rounded-md bg-purple-600 px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-purple-700 disabled:opacity-50"
-                >
-                  Mark Shipped
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="rounded-md border border-border px-3 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  Cancel
-                </button>
-              </div>
-            </>
-          )}
-          {item.fulfillmentStatus === 'shipped' && (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSaveTracking('delivered')}
-                className="rounded-md bg-green-600 px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-green-700 disabled:opacity-50"
-              >
-                <CheckCircle className="mr-1 inline size-3" />
-                Mark Delivered
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                className="rounded-md border border-border px-3 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      <Modal
+        open={editing}
+        onClose={() => setEditing(false)}
+        busy={saving}
+        title={item.fulfillmentStatus === 'shipped' ? 'Mark as delivered?' : 'Mark as shipped'}
+        description={itemName}
+        footer={
+          item.fulfillmentStatus === 'shipped' ? (
+            <PanelActions
+              onCancel={() => setEditing(false)}
+              onSave={() => handleSaveTracking('delivered')}
+              saving={saving}
+              label="Mark delivered"
+            />
+          ) : (
+            <PanelActions
+              onCancel={() => setEditing(false)}
+              onSave={() => handleSaveTracking('shipped')}
+              saving={saving}
+              label="Mark shipped"
+            />
+          )
+        }
+      >
+        {item.fulfillmentStatus === 'shipped' ? (
+          <p className="text-muted-foreground">
+            {item.trackingNumber ? `Tracking number ${item.trackingNumber}` : 'No tracking number was saved.'}
+          </p>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-1.5">
+              <span className="block font-medium text-foreground">Carrier</span>
+              <input
+                value={carrier}
+                onChange={(e) => setCarrier(e.target.value)}
+                placeholder="e.g. DHL, FedEx"
+                className={fieldClass}
+              />
+            </label>
+            <label className="space-y-1.5">
+              <span className="block font-medium text-foreground">Tracking number</span>
+              <input
+                value={trackingNumber}
+                onChange={(e) => setTrackingNumber(e.target.value)}
+                className={cn(fieldClass, 'font-mono')}
+              />
+            </label>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
@@ -775,7 +702,7 @@ function StatusActionsSection({
 
   return (
     <div>
-      <h3 className="text-sm font-semibold text-foreground">Order Status</h3>
+      <h3 className="text-body font-semibold text-foreground">Order Status</h3>
       <div className="mt-2">
         <div className="flex items-center gap-2">
           <StatusBadge status={order.status} />
@@ -784,7 +711,7 @@ function StatusActionsSection({
 
         {allowedTransitions.length > 0 && (
           <div className="mt-3 space-y-1.5">
-            <p className="text-[11px] font-medium text-muted-foreground">
+            <p className="text-micro font-medium text-muted-foreground">
               Transition to:
             </p>
             {allowedTransitions.map((status) => {
@@ -794,25 +721,25 @@ function StatusActionsSection({
                 return (
                   <div
                     key={status}
-                    className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2"
+                    className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft p-2"
                   >
-                    <AlertTriangle className="size-3.5 text-amber-600" />
-                    <span className="flex-1 text-[11px] text-foreground">Move to {status}?</span>
-                    <button
+                    <AlertTriangle className="size-3.5 text-warning-strong" />
+                    <span className="flex-1 text-micro text-foreground">Move to {status}?</span>
+                    <Button
                       type="button"
                       disabled={acting}
                       onClick={() => handleTransition(status)}
-                      className="rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                      variant="brand" size="xs"
                     >
                       Confirm
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
                       onClick={() => setConfirming(null)}
-                      className="rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                      variant="outline" size="xs"
                     >
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 )
               }
@@ -823,7 +750,7 @@ function StatusActionsSection({
                   type="button"
                   onClick={() => setConfirming(status)}
                   disabled={acting}
-                  className="flex w-full items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                  className="flex w-full items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-caption font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
                 >
                   <Icon className="size-3.5" />
                   <span className="capitalize">{status}</span>
@@ -850,24 +777,12 @@ function CancelOrderSection({
   const [refund, setRefund] = useState<'full' | 'none' | null>(null)
   const [saving, setSaving] = useState(false)
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-left text-xs font-medium text-red-700 transition-colors hover:bg-red-50"
-      >
-        <XCircle className="size-3.5" />
-        Cancel order
-      </button>
-    )
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
     try {
       await onCancel(reason, isPaid ? refund ?? undefined : undefined)
+      setOpen(false)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not cancel the order')
     } finally {
@@ -876,7 +791,31 @@ function CancelOrderSection({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-foreground">
+    <>
+      <Button variant="destructive" size="sm" onClick={() => setOpen(true)}>
+        <XCircle />
+        Cancel order
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        busy={saving}
+        title="Cancel this order?"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Keep order</Button>
+            <Button
+              type="submit"
+              form="cancel-order"
+              variant="destructive"
+              disabled={saving || !reason.trim() || (isPaid && !refund)}
+            >
+              {saving ? 'Cancelling...' : 'Cancel order'}
+            </Button>
+          </>
+        }
+      >
+    <form id="cancel-order" onSubmit={handleSubmit} className="space-y-4">
       <p>
         {isPaid
           ? 'This order is paid. Its stock and discount are given back either way.'
@@ -903,26 +842,12 @@ function CancelOrderSection({
           required
           maxLength={500}
           rows={2}
-          className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 font-normal"
+          className={cn(textareaFieldClass, 'mt-1.5')}
         />
       </label>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={saving || !reason.trim() || (isPaid && !refund)}
-          className="rounded-md bg-red-600 px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
-        >
-          {saving ? 'Cancelling...' : 'Cancel order'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded-md border border-border px-3 py-1 text-[11px] font-medium transition-colors hover:bg-muted"
-        >
-          Keep order
-        </button>
-      </div>
     </form>
+      </Modal>
+    </>
   )
 }
 
@@ -943,6 +868,9 @@ function PaymentHistorySection({
   const [refundReason, setRefundReason] = useState('')
   const [refundType, setRefundType] = useState<'full' | 'partial'>('full')
   const [saving, setSaving] = useState(false)
+
+  const refunding = payments.find((p) => p.id === refundingId)
+  const refundable = refunding?.remainingRefundAmount ?? refunding?.amount ?? '0'
 
   const startRefund = (paymentId: string, amount: string) => {
     setRefundingId(paymentId)
@@ -966,7 +894,7 @@ function PaymentHistorySection({
 
   return (
     <div>
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+      <h3 className="flex items-center gap-1.5 text-body font-semibold text-foreground">
         <CreditCard className="size-3.5" />
         Payments ({payments.length})
       </h3>
@@ -974,7 +902,7 @@ function PaymentHistorySection({
         {payments.map((p) => (
           <div key={p.id} className="rounded-lg border border-border p-3">
             <div className="flex items-center justify-between">
-              <div className="text-xs">
+              <div className="text-caption">
                 <span className="font-medium capitalize text-foreground">
                   {p.provider}
                 </span>
@@ -986,7 +914,7 @@ function PaymentHistorySection({
               </div>
               <PaymentBadge status={p.status} />
             </div>
-            <div className="mt-1 flex items-center justify-between text-xs">
+            <div className="mt-1 flex items-center justify-between text-caption">
               <span className="font-semibold text-foreground">
                 {formatPrice(p.amount ?? '0', p.currencyCode ?? 'NGN')}
               </span>
@@ -998,7 +926,7 @@ function PaymentHistorySection({
             </div>
 
             {p.refundAmount && Number(p.refundAmount) > 0 && (
-              <div className="mt-1.5 flex items-center gap-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-700">
+              <div className="mt-1.5 flex items-center gap-1.5 rounded bg-warning-soft px-2 py-1 text-micro text-warning-strong">
                 <RotateCcw className="size-3" />
                 Refunded{' '}
                 {formatPrice(p.refundAmount, p.currencyCode ?? 'NGN')}
@@ -1008,12 +936,12 @@ function PaymentHistorySection({
 
             {p.refundStatus && (
               <div className={cn(
-                'mt-1.5 rounded px-2 py-1 text-[11px]',
+                'mt-1.5 rounded px-2 py-1 text-micro',
                 p.refundStatus === 'failed'
-                  ? 'bg-red-50 text-red-700'
+                  ? 'bg-destructive-soft text-destructive-strong'
                   : p.refundStatus === 'pending'
-                    ? 'bg-amber-50 text-amber-700'
-                    : 'bg-emerald-50 text-emerald-700',
+                    ? 'bg-warning-soft text-warning-strong'
+                    : 'bg-success-soft text-success-strong',
               )}>
                 Refund {p.refundStatus}
                 {p.refundProviderId && ` · ${p.refundProviderId}`}
@@ -1025,81 +953,83 @@ function PaymentHistorySection({
               && p.refundStatus !== 'pending'
               && Number(p.remainingRefundAmount) > 0 && (
               <RequireRole>
-                <button
+                <Button
                   type="button"
                   onClick={() => startRefund(p.id, p.remainingRefundAmount ?? p.amount ?? '0')}
-                  className="mt-2 flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50"
+                  variant="destructive" size="xs" className="mt-2"
                 >
                   <RotateCcw className="size-3" />
                   Initiate Refund
-                </button>
+                </Button>
               </RequireRole>
             )}
 
-            {refundingId === p.id && (
-              <div className="mt-3 space-y-2 rounded-lg border border-red-200 bg-red-50 p-3">
-                <div className="flex gap-2">
-                  <select
-                    value={refundType}
-                    onChange={(e) => {
-                      const type = e.target.value as 'full' | 'partial'
-                      setRefundType(type)
-                      if (type === 'full') setRefundAmount(p.remainingRefundAmount ?? p.amount ?? '0')
-                    }}
-                    className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground"
-                  >
-                    <option value="full">Full refund</option>
-                    <option value="partial">Partial refund</option>
-                  </select>
-                  {refundType === 'partial' && (
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      max={p.remainingRefundAmount ?? p.amount ?? '0'}
-                      value={refundAmount}
-                      onChange={(e) => setRefundAmount(e.target.value)}
-                      placeholder="Amount"
-                      className="h-7 w-24 rounded-md border border-border bg-background px-2 text-xs font-mono text-foreground"
-                    />
-                  )}
-                </div>
-                <textarea
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  placeholder="Reason for refund..."
-                  rows={2}
-                  className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted-foreground"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={saving || !refundReason.trim()}
-                    onClick={handleRefund}
-                    className="rounded-md bg-red-600 px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
-                  >
-                    {saving ? 'Processing...' : 'Confirm Refund'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRefundingId(null)}
-                    className="rounded-md border border-border px-3 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-                  >
-                    Cancel
-                  </button>
-                </div>
-                <p className="text-[10px] text-amber-700">
-                  The main payment service will request the refund from the
-                  configured provider before changing the local payment state.
-                </p>
-              </div>
-            )}
           </div>
         ))}
         {payments.length === 0 && (
-          <p className="text-xs text-muted-foreground">No payments recorded.</p>
+          <p className="text-caption text-muted-foreground">No payments recorded.</p>
         )}
       </div>
+
+      <Modal
+        open={refundingId !== null}
+        onClose={() => setRefundingId(null)}
+        busy={saving}
+        title="Refund this payment"
+        description="The payment provider is asked first. The payment changes here only once it agrees."
+        footer={
+          <PanelActions
+            onCancel={() => setRefundingId(null)}
+            onSave={handleRefund}
+            saving={saving}
+            savingLabel="Processing..."
+            disabled={!refundReason.trim()}
+            label={`Refund ${formatPrice(refundAmount || '0', refunding?.currencyCode ?? 'NGN')}`}
+            destructive
+          />
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className="block font-medium text-foreground">Refund</span>
+            <select
+              value={refundType}
+              onChange={(e) => {
+                const type = e.target.value as 'full' | 'partial'
+                setRefundType(type)
+                if (type === 'full') setRefundAmount(refundable)
+              }}
+              className={fieldClass}
+            >
+              <option value="full">Full refund</option>
+              <option value="partial">Partial refund</option>
+            </select>
+          </label>
+          {refundType === 'partial' && (
+            <label className="space-y-1.5">
+              <span className="block font-medium text-foreground">Amount</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={refundable}
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                className={cn(fieldClass, 'font-mono')}
+              />
+            </label>
+          )}
+          <label className="space-y-1.5 sm:col-span-2">
+            <span className="block font-medium text-foreground">Reason *</span>
+            <textarea
+              value={refundReason}
+              onChange={(e) => setRefundReason(e.target.value)}
+              rows={2}
+              className={textareaFieldClass}
+            />
+          </label>
+        </div>
+      </Modal>
     </div>
   )
 }
@@ -1129,58 +1059,45 @@ function InternalNotesSection({
 
   return (
     <div>
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+      <h3 className="flex items-center gap-1.5 text-body font-semibold text-foreground">
         <FileText className="size-3.5" />
         Internal Notes
       </h3>
-      {!editing ? (
         <div className="mt-2">
           {order.notesInternal ? (
-            <p className="rounded-lg bg-muted/50 p-3 text-xs whitespace-pre-wrap text-foreground">
+            <p className="rounded-lg bg-muted/50 p-3 text-caption whitespace-pre-wrap text-foreground">
               {order.notesInternal}
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">No internal notes.</p>
+            <p className="text-caption text-muted-foreground">No internal notes.</p>
           )}
-          <button
+          <Button
             type="button"
             onClick={() => {
               setNotes(order.notesInternal ?? '')
               setEditing(true)
             }}
-            className="mt-2 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+            variant="outline" size="xs" className="mt-2"
           >
             {order.notesInternal ? 'Edit' : 'Add Note'}
-          </button>
+          </Button>
         </div>
-      ) : (
-        <div className="mt-2 space-y-2">
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={4}
-            placeholder="Add internal notes about this order..."
-            className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSave}
-              className="rounded-md bg-foreground px-3 py-1 text-[11px] font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
-            >
-              {saving ? 'Saving...' : 'Save'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="rounded-md border border-border px-3 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={editing}
+        onClose={() => setEditing(false)}
+        busy={saving}
+        title="Internal notes"
+        footer={<PanelActions onCancel={() => setEditing(false)} onSave={handleSave} saving={saving} />}
+      >
+        <textarea
+          aria-label="Internal notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={6}
+          placeholder="Add internal notes about this order..."
+          className={textareaFieldClass}
+        />
+      </Modal>
     </div>
   )
 }
@@ -1197,8 +1114,8 @@ function InfoRow({
   return (
     <div className="flex items-center gap-2">
       <Icon className="size-3.5 text-muted-foreground" />
-      <span className="text-xs text-muted-foreground">{label}:</span>
-      <span className="text-xs text-foreground">{value}</span>
+      <span className="text-caption text-muted-foreground">{label}:</span>
+      <span className="text-caption text-foreground">{value}</span>
     </div>
   )
 }

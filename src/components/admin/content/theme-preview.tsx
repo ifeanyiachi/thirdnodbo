@@ -90,7 +90,7 @@ export function ThemePreview({
   return (
     <div className={compact ? 'p-4' : 'rounded-2xl p-4'} style={backgroundStyle(background)}>
       <div
-        className={compact ? 'h-28 overflow-hidden rounded-md p-3 text-sm' : 'min-h-80 rounded-[10px] p-8 text-base shadow-md'}
+        className={compact ? 'h-28 overflow-hidden rounded-md p-3 text-body' : 'min-h-80 rounded-[10px] p-8 text-body-lg shadow-md'}
         style={{ ...paperStyle(paper), color: inkFor(paper), fontFamily: fontFamily(font), lineHeight: 1.6 }}
       >
         {compact ? (

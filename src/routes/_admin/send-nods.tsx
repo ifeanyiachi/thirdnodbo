@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
-import { ArrowLeft, Check, ClipboardPaste, Loader2, Plus, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, ClipboardPaste, Loader2, Plus, Shuffle, Trash2, Send } from 'lucide-react'
 import { getAdminContentData, getDefaultDesignConfig, getThemePresets } from '@/lib/admin-content.functions'
 import { sendBulkNods } from '@/lib/admin-bulk-nods.functions'
 import {
@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { HEX_COLOR_RE } from '@/lib/constants'
 import { cn } from '@/lib/utils'
+import { filterClass, fieldClass } from '@/components/ui/input'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
 
 export const Route = createFileRoute('/_admin/send-nods')({
   beforeLoad: ({ context }) => {
@@ -185,24 +187,26 @@ function SendNodsPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto px-8 pb-8 pt-7">
-      <Link to="/nods" className="flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3" />
-        Nods
-      </Link>
-      <h1 className="mt-2 text-xl font-semibold tracking-tight text-foreground">Send nods</h1>
-      <p className="mt-0.5 text-sm text-muted-foreground">
-        Send nods to up to {MAX_BULK_NODS} people at once. They appear on the public wall.
-      </p>
+    <Page>
+      <PageHeader
+        back={
+          <Link to="/nods" className="inline-flex items-center gap-1.5 hover:text-foreground">
+            <ArrowLeft className="size-3.5" />
+            Nods
+          </Link>
+        }
+        title="Send nods"
+        description={`Send nods to up to ${MAX_BULK_NODS} people at once. They appear on the public wall.`}
+      />
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm text-foreground">
+        <label className="flex items-center gap-2 text-body text-foreground">
           Theme
           <select
             value={mode}
             disabled={sending}
             onChange={(e) => applyThemes(e.target.value)}
-            className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
+            className={filterClass}
           >
             <option value={SHUFFLE}>Shuffle presets</option>
             <option value={DEFAULT}>Default design for all</option>
@@ -232,16 +236,14 @@ function SendNodsPage() {
       </div>
 
       {themes.length === 0 && (
-        <p className="mt-3 text-sm text-muted-foreground">
+        <p className="mt-3 text-body text-muted-foreground">
           There are no active theme presets to shuffle, so every nod uses the default design.{' '}
           <Link to="/content" className="text-foreground underline">Add presets in Content</Link>
         </p>
       )}
 
       {rows.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-dashed border-border bg-muted/30 py-16 text-center text-sm text-muted-foreground">
-          Add a nod, or paste rows from a spreadsheet.
-        </div>
+        <EmptyState icon={Send} title="Nobody added yet" description="Add a nod, or paste rows from a spreadsheet." />
       ) : (
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <ol className="space-y-3">
@@ -277,7 +279,7 @@ function SendNodsPage() {
                         value={row.themeId ?? DEFAULT}
                         disabled={locked}
                         onChange={(e) => update(row.id, { themeId: e.target.value === DEFAULT ? null : e.target.value })}
-                        className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-sm disabled:opacity-60"
+                        className={cn(fieldClass, 'min-w-0 flex-1')}
                       >
                         <option value={DEFAULT}>Default design</option>
                         {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -299,8 +301,8 @@ function SendNodsPage() {
             })}
           </ol>
           {active && (
-            <div className="lg:sticky lg:top-0">
-              <p className="mb-2 text-sm font-medium text-foreground">
+            <div className="lg:sticky lg:top-20">
+              <p className="mb-2 text-body font-medium text-foreground">
                 Preview <span className="font-normal text-muted-foreground">nod {rows.indexOf(active) + 1}</span>
               </p>
               <ThemePreview {...partsOf(active.themeId)} message={active.message} />
@@ -311,7 +313,7 @@ function SendNodsPage() {
 
       {rows.length > 0 && (
         <div className="mt-6 flex items-center gap-4 border-t border-border pt-4">
-          <p aria-live="polite" className="flex-1 text-sm text-muted-foreground">
+          <p aria-live="polite" className="flex-1 text-body text-muted-foreground">
             {sent > 0 && `${sent} sent. `}
             {failed > 0 && `${failed} failed. `}
             {!sending && toSend.length > 0 && (invalid > 0 ? `${invalid} of ${toSend.length} need fixing.` : `${toSend.length} ready to send.`)}
@@ -337,12 +339,12 @@ function SendNodsPage() {
             className={inputClass}
           />
           <div className="flex items-center gap-3">
-            <p className="flex-1 text-sm text-muted-foreground">
+            <p className="flex-1 text-body text-muted-foreground">
               {pasted.length > room
                 ? `There is room for ${room} more of the ${pasted.length} rows pasted.`
                 : pasted.length > 0 && `${pasted.length} ${pasted.length === 1 ? 'row' : 'rows'} found.`}
             </p>
-            <Button disabled={pasted.length === 0 || pasted.length > room} onClick={addPasted}>Add rows</Button>
+            <Button variant="brand" disabled={pasted.length === 0 || pasted.length > room} onClick={addPasted}>Add rows</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -360,14 +362,14 @@ function SendNodsPage() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   )
 }
 
 function RowStatus({ row, problem, repeated }: { row: Row; problem: string | null; repeated: boolean }) {
   if (row.status === 'sent') {
     return (
-      <p className="mt-2 flex items-center gap-1 text-xs text-green-700">
+      <p className="mt-2 flex items-center gap-1 text-caption text-success-strong">
         <Check className="size-3" />
         Sent.{' '}
         <a
@@ -381,12 +383,12 @@ function RowStatus({ row, problem, repeated }: { row: Row; problem: string | nul
       </p>
     )
   }
-  if (row.status === 'sending') return <p className="mt-2 text-xs text-muted-foreground">Sending...</p>
+  if (row.status === 'sending') return <p className="mt-2 text-caption text-muted-foreground">Sending...</p>
   return (
     <>
-      {row.error && <p role="alert" className="mt-2 text-xs text-destructive">{row.error}</p>}
-      {problem && <p className="mt-2 text-xs text-amber-700">{problem}</p>}
-      {repeated && <p className="mt-2 text-xs text-amber-700">This email is on more than one nod.</p>}
+      {row.error && <p role="alert" className="mt-2 text-caption text-destructive">{row.error}</p>}
+      {problem && <p className="mt-2 text-caption text-warning-strong">{problem}</p>}
+      {repeated && <p className="mt-2 text-caption text-warning-strong">This email is on more than one nod.</p>}
     </>
   )
 }

@@ -4,8 +4,9 @@ import { Loader2 } from 'lucide-react'
 import { toast } from '@/components/ui/sonner'
 import { saveAdminAiSettings } from '@/lib/admin-ai-agent.functions'
 import { Button } from '@/components/ui/button'
+import { fieldClass } from '@/components/ui/input'
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 type RateLimitForm = {
   sessionMessageLimit: string
@@ -69,27 +70,27 @@ export function RateLimitsSection({
       {/* Usage Stats */}
       <div className="grid grid-cols-3 gap-4">
         <div className="rounded-xl border border-border bg-card px-5 py-4">
-          <p className="text-2xl font-semibold text-foreground">{usageStats.totalMessages}</p>
-          <p className="text-xs text-muted-foreground">Total messages sent</p>
+          <p className="text-title-lg text-foreground">{usageStats.totalMessages}</p>
+          <p className="text-caption text-muted-foreground">Total messages sent</p>
         </div>
         <div className="rounded-xl border border-border bg-card px-5 py-4">
-          <p className="text-2xl font-semibold text-foreground">{usageStats.activeUsers}</p>
-          <p className="text-xs text-muted-foreground">Active users</p>
+          <p className="text-title-lg text-foreground">{usageStats.activeUsers}</p>
+          <p className="text-caption text-muted-foreground">Active users</p>
         </div>
         <div className="rounded-xl border border-border bg-card px-5 py-4">
-          <p className="text-2xl font-semibold text-foreground">{usageStats.totalUsers}</p>
-          <p className="text-xs text-muted-foreground">Total users tracked</p>
+          <p className="text-title-lg text-foreground">{usageStats.totalUsers}</p>
+          <p className="text-caption text-muted-foreground">Total users tracked</p>
         </div>
       </div>
 
       {/* Session Limits */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-1 text-sm font-semibold text-foreground">Session Limit</h3>
-        <p className="mb-4 text-xs text-muted-foreground">
+        <h3 className="mb-1 text-body font-semibold text-foreground">Session Limit</h3>
+        <p className="mb-4 text-caption text-muted-foreground">
           Maximum messages per chat session (page visit). Leave blank for unlimited.
         </p>
         <div className="max-w-xs space-y-1.5">
-          <label htmlFor="session-limit" className="text-sm font-medium text-foreground">
+          <label htmlFor="session-limit" className="block text-body font-medium text-foreground">
             Messages per session
           </label>
           <input
@@ -106,13 +107,13 @@ export function RateLimitsSection({
 
       {/* User Limits */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-1 text-sm font-semibold text-foreground">Per-User Rate Limit</h3>
-        <p className="mb-4 text-xs text-muted-foreground">
+        <h3 className="mb-1 text-body font-semibold text-foreground">Per-User Rate Limit</h3>
+        <p className="mb-4 text-caption text-muted-foreground">
           Maximum messages per user within a rolling period. Leave blank for unlimited.
         </p>
         <div className="grid grid-cols-2 gap-4 max-w-lg">
           <div className="space-y-1.5">
-            <label htmlFor="user-limit" className="text-sm font-medium text-foreground">
+            <label htmlFor="user-limit" className="block text-body font-medium text-foreground">
               Messages per period
             </label>
             <input
@@ -126,7 +127,7 @@ export function RateLimitsSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="user-period" className="text-sm font-medium text-foreground">
+            <label htmlFor="user-period" className="block text-body font-medium text-foreground">
               Period
             </label>
             <select
@@ -135,7 +136,7 @@ export function RateLimitsSection({
               onChange={(e) =>
                 setForm({ ...form, userLimitPeriod: e.target.value as RateLimitForm['userLimitPeriod'] })
               }
-              className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+              className={fieldClass}
             >
               <option value="">No period</option>
               <option value="daily">Daily</option>
@@ -148,14 +149,14 @@ export function RateLimitsSection({
 
       {/* Guest Limits */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-1 text-sm font-semibold text-foreground">Guest Rate Limit</h3>
-        <p className="mb-4 text-xs text-muted-foreground">
+        <h3 className="mb-1 text-body font-semibold text-foreground">Guest Rate Limit</h3>
+        <p className="mb-4 text-caption text-muted-foreground">
           Maximum messages for signed-out visitors, counted per IP address. Only applies where a
           placement has "Require authentication" turned off. Leave blank for unlimited.
         </p>
         <div className="grid grid-cols-2 gap-4 max-w-lg">
           <div className="space-y-1.5">
-            <label htmlFor="guest-limit" className="text-sm font-medium text-foreground">
+            <label htmlFor="guest-limit" className="block text-body font-medium text-foreground">
               Messages per period
             </label>
             <input
@@ -169,7 +170,7 @@ export function RateLimitsSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="guest-period" className="text-sm font-medium text-foreground">
+            <label htmlFor="guest-period" className="block text-body font-medium text-foreground">
               Period
             </label>
             <select
@@ -178,7 +179,7 @@ export function RateLimitsSection({
               onChange={(e) =>
                 setForm({ ...form, guestLimitPeriod: e.target.value as RateLimitForm['guestLimitPeriod'] })
               }
-              className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+              className={fieldClass}
             >
               <option value="">No period</option>
               <option value="hourly">Hourly</option>
@@ -187,7 +188,7 @@ export function RateLimitsSection({
           </div>
         </div>
         {guestsAllowed && guestUnlimited && (
-          <p className="mt-4 text-xs text-amber-700">
+          <p className="mt-4 text-caption text-warning-strong">
             Guests can use AI on at least one placement and have no limit. Set both a limit and a
             period to cap anonymous usage.
           </p>
@@ -196,7 +197,7 @@ export function RateLimitsSection({
 
       {/* Save */}
       <div className="flex items-center gap-3">
-        <Button onClick={handleSave} disabled={isPending}>
+        <Button variant="brand" onClick={handleSave} disabled={isPending}>
           {isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {isPending ? 'Saving...' : 'Save Rate Limits'}
         </Button>

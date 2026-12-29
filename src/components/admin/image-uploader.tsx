@@ -48,7 +48,7 @@ export function ImageUploader({
 
   return (
     <div className="space-y-1.5">
-      <Label>
+      <Label className="text-body font-medium text-foreground">
         {label}
         {required && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
@@ -69,7 +69,7 @@ export function ImageUploader({
       <div
         onClick={() => inputRef.current?.click()}
         className={cn(
-          'flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2.5 text-sm transition-colors hover:bg-muted/60',
+          'flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-3 py-2.5 text-body transition-colors hover:bg-muted/60',
           status === 'uploading' && 'pointer-events-none opacity-60',
         )}
       >
@@ -95,11 +95,11 @@ export function ImageUploader({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Or paste a URL…"
-        className="text-xs"
+        className="text-caption"
       />
 
       {status === 'error' && (
-        <p className="text-xs text-destructive">{errorMsg}</p>
+        <p className="text-caption text-destructive">{errorMsg}</p>
       )}
     </div>
   )

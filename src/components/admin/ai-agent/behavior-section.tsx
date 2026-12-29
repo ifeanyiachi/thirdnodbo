@@ -6,9 +6,10 @@ import { saveAdminAiSettings } from '@/lib/admin-ai-agent.functions'
 import { Button } from '@/components/ui/button'
 import { ToggleField } from '@/components/admin/toggle-field'
 import { cn } from '@/lib/utils'
+import { fieldClass } from '@/components/ui/input'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 type BehaviorForm = {
   systemInstructions: string
@@ -64,8 +65,8 @@ export function BehaviorSection({
     <div className="space-y-6">
       {/* System Instructions */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-1 text-sm font-semibold text-foreground">System Instructions</h3>
-        <p className="mb-4 text-xs text-muted-foreground">
+        <h3 className="mb-1 text-body font-semibold text-foreground">System Instructions</h3>
+        <p className="mb-4 text-caption text-muted-foreground">
           Custom behavioral instructions appended to the agent's base prompt
         </p>
         <textarea
@@ -79,8 +80,8 @@ export function BehaviorSection({
 
       {/* Greeting */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-1 text-sm font-semibold text-foreground">Greeting Message</h3>
-        <p className="mb-4 text-xs text-muted-foreground">
+        <h3 className="mb-1 text-body font-semibold text-foreground">Greeting Message</h3>
+        <p className="mb-4 text-caption text-muted-foreground">
           First message shown when a user opens the chat widget
         </p>
         <textarea
@@ -94,10 +95,10 @@ export function BehaviorSection({
 
       {/* Generation Parameters */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-4 text-sm font-semibold text-foreground">Generation Parameters</h3>
+        <h3 className="mb-4 text-body font-semibold text-foreground">Generation Parameters</h3>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label htmlFor="temperature" className="text-sm font-medium text-foreground">
+            <label htmlFor="temperature" className="block text-body font-medium text-foreground">
               Temperature
             </label>
             <input
@@ -110,10 +111,10 @@ export function BehaviorSection({
               step="0.1"
               className={inputClass}
             />
-            <p className="text-[11px] text-muted-foreground">0 = focused, 2 = creative</p>
+            <p className="text-micro text-muted-foreground">0 = focused, 2 = creative</p>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="max-tokens" className="text-sm font-medium text-foreground">
+            <label htmlFor="max-tokens" className="block text-body font-medium text-foreground">
               Max Tokens
             </label>
             <input
@@ -126,27 +127,27 @@ export function BehaviorSection({
               step="64"
               className={inputClass}
             />
-            <p className="text-[11px] text-muted-foreground">Maximum response length</p>
+            <p className="text-micro text-muted-foreground">Maximum response length</p>
           </div>
         </div>
       </div>
 
       {/* Capabilities */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-4 text-sm font-semibold text-foreground">Capabilities</h3>
+        <h3 className="mb-4 text-body font-semibold text-foreground">Capabilities</h3>
         <ToggleField
           label="Allow agent to add gifts to nods"
           checked={form.allowAddGiftsFromChat}
           onChange={(v) => setForm({ ...form, allowAddGiftsFromChat: v })}
         />
-        <p className="mt-1.5 ml-11 text-[11px] text-muted-foreground">
+        <p className="mt-1.5 ml-11 text-micro text-muted-foreground">
           When enabled, the agent can suggest and add products directly to the user's nod
         </p>
       </div>
 
       {/* Save */}
       <div className="flex items-center gap-3">
-        <Button onClick={handleSave} disabled={isPending}>
+        <Button variant="brand" onClick={handleSave} disabled={isPending}>
           {isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {isPending ? 'Saving...' : 'Save Behavior'}
         </Button>

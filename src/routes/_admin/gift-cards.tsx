@@ -1,9 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useCallback } from 'react'
 import {
-  Search,
-  ChevronDown,
-  ChevronUp,
   CreditCard,
   Globe,
   Package,
@@ -42,6 +39,12 @@ import { cn, formatRelativeDate, formatPrice } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
 import { withCode } from '@/components/admin/confirm-code'
 import { toast } from '@/components/ui/sonner'
+import { Button } from '@/components/ui/button'
+import { fieldClass, textareaFieldClass, filterClass } from '@/components/ui/input'
+import { Page, EmptyState, Toolbar, SearchField, Pagination, PageHeader, DataTable, THead, Th, TBody, Td, OpenRow, OpenCell } from '@/components/admin/page'
+import { Modal, SidePanel, PanelActions } from '@/components/admin/panel'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CountBadge } from '@/components/admin/count-badge'
 
 export const Route = createFileRoute('/_admin/gift-cards')({
   loader: async () => {
@@ -61,16 +64,16 @@ type ProductRow = Awaited<
   ReturnType<typeof getAdminGiftCardProducts>
 >['products'][number]
 const TX_STATUS_COLORS: Record<string, string> = {
-  pending: 'bg-yellow-100 text-yellow-800',
-  completed: 'bg-green-100 text-green-800',
-  failed: 'bg-red-100 text-red-800',
-  refunded: 'bg-gray-100 text-gray-800',
+  pending: 'bg-warning-soft text-warning-strong',
+  completed: 'bg-success-soft text-success-strong',
+  failed: 'bg-destructive-soft text-destructive-strong',
+  refunded: 'bg-muted text-muted-foreground',
 }
 
 const PROVIDER_STATUS_COLORS: Record<string, string> = {
-  active: 'bg-green-100 text-green-800',
-  inactive: 'bg-gray-100 text-gray-800',
-  suspended: 'bg-red-100 text-red-800',
+  active: 'bg-success-soft text-success-strong',
+  inactive: 'bg-muted text-muted-foreground',
+  suspended: 'bg-destructive-soft text-destructive-strong',
 }
 
 function StatusBadge({
@@ -84,7 +87,7 @@ function StatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize',
+        'inline-flex rounded-full px-2 py-0.5 text-micro font-semibold capitalize',
         colors[s] ?? 'bg-muted text-muted-foreground',
       )}
     >
@@ -110,31 +113,19 @@ function GiftCardsPage() {
   ]
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto px-8 pb-8 pt-7">
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">
-        Gift Cards
-      </h1>
+    <Page>
+      <PageHeader title="Gift cards" description="Who supplies them, what is on sale, and what was bought" />
 
-      <div className="mt-5 flex gap-1 border-b border-border">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            className={cn(
-              'flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium transition-colors',
-              activeTab === tab.key
-                ? 'border-foreground text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {tab.label}
-            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">
-              {tab.count}
-            </span>
-          </button>
-        ))}
-      </div>
+      <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as Tab)} className="mt-5">
+        <TabsList variant="line">
+          {tabs.map((tab) => (
+            <TabsTrigger key={tab.key} value={tab.key}>
+              {tab.label}
+              <CountBadge count={tab.count} />
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <div className="mt-5">
         {activeTab === 'providers' && (
@@ -153,7 +144,7 @@ function GiftCardsPage() {
           />
         )}
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -165,7 +156,7 @@ function ProvidersTab({
   initialProviders: Provider[]
 }) {
   const [providers, setProviders] = useState(initialProviders)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [detail, setDetail] = useState<ProviderDetail | null>(null)
   const [showAddForm, setShowAddForm] = useState(false)
 
@@ -174,125 +165,110 @@ function ProvidersTab({
     setProviders(p)
   }
 
-  const toggleExpand = async (id: string) => {
-    if (expandedId === id) {
-      setExpandedId(null)
-      setDetail(null)
-      return
+  const close = () => {
+    setOpenId(null)
+    setDetail(null)
+  }
+
+  const open = async (id: string) => {
+    setDetail(null)
+    setOpenId(id)
+    try {
+      setDetail(await getAdminProviderDetail({ data: { providerId: id } }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not open the provider')
+      setOpenId(null)
     }
-    setExpandedId(id)
-    const d = await getAdminProviderDetail({ data: { providerId: id } })
-    setDetail(d)
   }
 
   const handleDelete = async (id: string) => {
     try {
       await deleteAdminProvider({ data: { id } })
       await refreshProviders()
-      if (expandedId === id) {
-        setExpandedId(null)
-        setDetail(null)
-      }
+      close()
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      toast.error(err instanceof Error ? err.message : String(err))
     }
   }
 
   return (
     <div>
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           Manage gift card providers and their API configurations.
         </p>
         <RequireRole>
-          <button
+          <Button
             type="button"
             onClick={() => setShowAddForm(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            variant="brand"
           >
-            <Plus className="size-3.5" />
-            Add Provider
-          </button>
+            <Plus />
+            Add provider
+          </Button>
         </RequireRole>
       </div>
 
       {showAddForm && (
-        <div className="mt-4">
-          <ProviderForm
-            onSave={async () => {
-              await refreshProviders()
-              setShowAddForm(false)
-            }}
-            onCancel={() => setShowAddForm(false)}
-          />
-        </div>
+        <ProviderForm
+          onSave={async () => {
+            await refreshProviders()
+            setShowAddForm(false)
+          }}
+          onCancel={() => setShowAddForm(false)}
+        />
       )}
 
-      <div className="mt-4 space-y-1">
-        {providers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-            <CreditCard className="size-8 text-muted-foreground/40" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              No providers configured.
-            </p>
-          </div>
-        ) : (
-          providers.map((provider) => (
-            <div key={provider.id}>
-              <button
-                type="button"
-                onClick={() => toggleExpand(provider.id)}
-                className={cn(
-                  'flex w-full items-center gap-4 rounded-xl border px-5 py-3.5 text-left transition-colors',
-                  expandedId === provider.id
-                    ? 'border-ring bg-muted/60'
-                    : 'border-border bg-card hover:bg-muted/40',
-                )}
-              >
-                <div className="flex size-9 items-center justify-center rounded-full bg-muted ring-1 ring-border">
-                  <CreditCard className="size-4 text-muted-foreground" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {provider.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {provider.productCount} products &middot;{' '}
-                    {provider.countryCount} countries &middot;{' '}
-                    {provider.totalTransactions ?? 0} transactions
-                  </p>
-                </div>
-                <StatusBadge
-                  status={provider.status}
-                  colors={PROVIDER_STATUS_COLORS}
-                />
-                <span className="hidden text-[11px] tabular-nums text-muted-foreground lg:block">
-                  {formatRelativeDate(provider.createdAt)}
-                </span>
-                {expandedId === provider.id ? (
-                  <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-                )}
-              </button>
+      {providers.length === 0 ? (
+        <EmptyState icon={CreditCard} title="No providers yet" />
+      ) : (
+        <DataTable>
+          <THead>
+            <Th>Provider</Th>
+            <Th>Status</Th>
+            <Th className="hidden text-right sm:table-cell">Products</Th>
+            <Th className="hidden text-right sm:table-cell">Countries</Th>
+            <Th className="hidden text-right md:table-cell">Transactions</Th>
+            <Th className="hidden lg:table-cell">Added</Th>
+            <Th><span className="sr-only">Open</span></Th>
+          </THead>
+          <TBody>
+            {providers.map((provider) => (
+              <OpenRow key={provider.id} selected={openId === provider.id} onOpen={() => open(provider.id)}>
+                <Td className="font-medium text-foreground">{provider.name}</Td>
+                <Td><StatusBadge status={provider.status} colors={PROVIDER_STATUS_COLORS} /></Td>
+                <Td className="hidden text-right tabular-nums text-muted-foreground sm:table-cell">{provider.productCount}</Td>
+                <Td className="hidden text-right tabular-nums text-muted-foreground sm:table-cell">{provider.countryCount}</Td>
+                <Td className="hidden text-right tabular-nums text-muted-foreground md:table-cell">{provider.totalTransactions ?? 0}</Td>
+                <Td className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{formatRelativeDate(provider.createdAt)}</Td>
+                <OpenCell label={`Open ${provider.name}`} onOpen={() => open(provider.id)} />
+              </OpenRow>
+            ))}
+          </TBody>
+        </DataTable>
+      )}
 
-              {expandedId === provider.id && detail && (
-                <ProviderDetailPanel
-                  detail={detail}
-                  onRefresh={async () => {
-                    await refreshProviders()
-                    const d = await getAdminProviderDetail({
-                      data: { providerId: provider.id },
-                    })
-                    setDetail(d)
-                  }}
-                  onDelete={() => handleDelete(provider.id)}
-                />
-              )}
-            </div>
-          ))
+      <SidePanel
+        open={openId !== null}
+        onClose={close}
+        closeOnOutsideClick
+        title={detail?.provider.name ?? 'Provider'}
+        description={detail?.provider.apiBaseUrl}
+      >
+        {detail ? (
+          <ProviderDetailPanel
+            key={detail.provider.id}
+            detail={detail}
+            onRefresh={async () => {
+              await refreshProviders()
+              setDetail(await getAdminProviderDetail({ data: { providerId: detail.provider.id } }))
+            }}
+            onDelete={() => handleDelete(detail.provider.id)}
+          />
+        ) : (
+          <p className="text-muted-foreground">Loading...</p>
         )}
-      </div>
+      </SidePanel>
     </div>
   )
 }
@@ -342,26 +318,29 @@ function ProviderForm({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <h3 className="text-sm font-semibold text-foreground">
-        {initial ? 'Edit Provider' : 'Add Provider'}
-      </h3>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <Modal
+      open
+      onClose={onCancel}
+      busy={saving}
+      title={initial ? 'Edit provider' : 'Add provider'}
+      footer={<PanelActions onCancel={onCancel} onSave={handleSubmit} saving={saving} disabled={!name.trim()} />}
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className="text-[11px] text-muted-foreground">Name *</label>
+          <label className="block text-body font-medium text-foreground">Name *</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Provider name"
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">Status</label>
+          <label className="block text-body font-medium text-foreground">Status</label>
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           >
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -369,18 +348,18 @@ function ProviderForm({
           </select>
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             API Base URL
           </label>
           <input
             value={apiBaseUrl}
             onChange={(e) => setApiBaseUrl(e.target.value)}
             placeholder="https://api.example.com"
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm font-mono text-foreground"
+            className={cn(fieldClass, 'mt-1.5 font-mono')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             API Key {initial && '(leave blank to keep current)'}
           </label>
           <input
@@ -388,38 +367,21 @@ function ProviderForm({
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={initial ? '••••••••' : 'Enter API key'}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm font-mono text-foreground"
+            className={cn(fieldClass, 'mt-1.5 font-mono')}
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="text-[11px] text-muted-foreground">Notes</label>
+          <label className="block text-body font-medium text-foreground">Notes</label>
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             placeholder="Internal notes..."
-            className="mt-0.5 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+            className={cn(textareaFieldClass, 'mt-1.5')}
           />
         </div>
       </div>
-      <div className="mt-4 flex gap-2">
-        <button
-          type="button"
-          disabled={saving || !name.trim()}
-          onClick={handleSubmit}
-          className="rounded-md bg-foreground px-4 py-1.5 text-xs font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
-        >
-          {saving ? 'Saving...' : initial ? 'Update' : 'Create'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-md border border-border px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -438,8 +400,8 @@ function ProviderDetailPanel({
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   return (
-    <div className="mb-2 ml-5 rounded-b-xl border border-t-0 border-border bg-card px-6 py-5">
-      {editing ? (
+    <div className="space-y-6">
+      {editing && (
         <ProviderForm
           initial={provider}
           onSave={async () => {
@@ -448,12 +410,11 @@ function ProviderDetailPanel({
           }}
           onCancel={() => setEditing(false)}
         />
-      ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      )}
           <div className="space-y-4">
             <div>
-              <h3 className="text-sm font-semibold text-foreground">Details</h3>
-              <div className="mt-2 space-y-1.5 text-sm">
+              <h3 className="text-body font-semibold text-foreground">Details</h3>
+              <div className="mt-2 space-y-1.5 text-body">
                 <InfoRow
                   icon={Building2}
                   label="Name"
@@ -490,7 +451,7 @@ function ProviderDetailPanel({
                   />
                 )}
                 {provider.notes && (
-                  <div className="mt-2 rounded-lg bg-muted/50 p-3 text-xs whitespace-pre-wrap text-foreground">
+                  <div className="mt-2 rounded-lg bg-muted/50 p-3 text-caption whitespace-pre-wrap text-foreground">
                     {provider.notes}
                   </div>
                 )}
@@ -499,38 +460,38 @@ function ProviderDetailPanel({
 
             <RequireRole>
               <div className="flex gap-2">
-                <button
+                <Button
                   type="button"
                   onClick={() => setEditing(true)}
-                  className="rounded-md border border-border px-3 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                  variant="outline" size="xs"
                 >
                   Edit Provider
-                </button>
+                </Button>
                 {!confirmDelete ? (
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="rounded-md px-3 py-1 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50"
+                    variant="destructive" size="xs"
                   >
                     Delete
-                  </button>
+                  </Button>
                 ) : (
-                  <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1">
-                    <AlertTriangle className="size-3.5 text-red-600" />
-                    <span className="text-[11px] text-red-700">
+                  <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive-soft px-3 py-1">
+                    <AlertTriangle className="size-3.5 text-destructive-strong" />
+                    <span className="text-micro text-destructive-strong">
                       Delete provider?
                     </span>
-                    <button
+                    <Button
                       type="button"
                       onClick={onDelete}
-                      className="rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-red-700"
+                      variant="destructive" size="xs"
                     >
                       Confirm
-                    </button>
+                    </Button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="text-[10px] font-medium text-red-700 hover:underline"
+                      className="text-micro font-medium text-destructive-strong hover:underline"
                     >
                       Cancel
                     </button>
@@ -542,18 +503,18 @@ function ProviderDetailPanel({
 
           <div>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="text-body font-semibold text-foreground">
                 Countries ({countries.length})
               </h3>
               <RequireRole>
-                <button
+                <Button
                   type="button"
                   onClick={() => setShowAddCountry(true)}
-                  className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                  variant="outline" size="xs"
                 >
                   <Plus className="size-3" />
                   Add
-                </button>
+                </Button>
               </RequireRole>
             </div>
 
@@ -570,7 +531,7 @@ function ProviderDetailPanel({
 
             <div className="mt-2 space-y-1">
               {countries.length === 0 ? (
-                <p className="py-4 text-center text-xs text-muted-foreground">
+                <p className="py-4 text-center text-caption text-muted-foreground">
                   No countries configured.
                 </p>
               ) : (
@@ -585,8 +546,6 @@ function ProviderDetailPanel({
               )}
             </div>
           </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -631,47 +590,44 @@ function CountryForm({
   }
 
   return (
-    <div className="mt-2 flex items-end gap-2 rounded-lg bg-muted/50 p-3">
-      <div className="flex-1">
-        <label className="text-[10px] text-muted-foreground">
-          Country Code
-        </label>
-        <input
-          value={countryCode}
-          onChange={(e) => setCountryCode(e.target.value)}
-          placeholder="NG"
-          maxLength={3}
-          className="mt-0.5 h-7 w-full rounded-md border border-border bg-background px-2 text-xs uppercase text-foreground"
+    <Modal
+      open
+      onClose={onCancel}
+      busy={saving}
+      title={initial ? 'Edit country' : 'Add country'}
+      className="sm:max-w-md"
+      footer={
+        <PanelActions
+          onCancel={onCancel}
+          onSave={handleSave}
+          saving={saving}
+          disabled={!countryCode.trim() || !currencyCode.trim()}
         />
-      </div>
-      <div className="flex-1">
-        <label className="text-[10px] text-muted-foreground">
-          Currency Code
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="space-y-1.5">
+          <span className="block font-medium text-foreground">Country code *</span>
+          <input
+            value={countryCode}
+            onChange={(e) => setCountryCode(e.target.value)}
+            placeholder="NG"
+            maxLength={3}
+            className={cn(fieldClass, 'uppercase')}
+          />
         </label>
-        <input
-          value={currencyCode}
-          onChange={(e) => setCurrencyCode(e.target.value)}
-          placeholder="NGN"
-          maxLength={3}
-          className="mt-0.5 h-7 w-full rounded-md border border-border bg-background px-2 text-xs uppercase text-foreground"
-        />
+        <label className="space-y-1.5">
+          <span className="block font-medium text-foreground">Currency code *</span>
+          <input
+            value={currencyCode}
+            onChange={(e) => setCurrencyCode(e.target.value)}
+            placeholder="NGN"
+            maxLength={3}
+            className={cn(fieldClass, 'uppercase')}
+          />
+        </label>
       </div>
-      <button
-        type="button"
-        disabled={saving || !countryCode.trim() || !currencyCode.trim()}
-        onClick={handleSave}
-        className="h-7 rounded-md bg-foreground px-3 text-[11px] font-medium text-background disabled:opacity-50"
-      >
-        {saving ? '...' : 'Save'}
-      </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        className="h-7 rounded-md border border-border px-3 text-[11px] font-medium text-foreground hover:bg-muted"
-      >
-        Cancel
-      </button>
-    </div>
+    </Modal>
   )
 }
 
@@ -709,32 +665,29 @@ function CountryRow({
     await onRefresh()
   }
 
-  if (editing) {
-    return (
-      <CountryForm
-        providerId={providerId}
-        initial={country}
-        onSave={async () => {
-          await onRefresh()
-          setEditing(false)
-        }}
-        onCancel={() => setEditing(false)}
-      />
-    )
-  }
-
   return (
     <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+      {editing && (
+        <CountryForm
+          providerId={providerId}
+          initial={country}
+          onSave={async () => {
+            await onRefresh()
+            setEditing(false)
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      )}
       <div className="flex items-center gap-2">
         <Globe className="size-3.5 text-muted-foreground" />
-        <span className="text-xs font-medium text-foreground">
+        <span className="text-caption font-medium text-foreground">
           {country.countryCode}
         </span>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-caption text-muted-foreground">
           {country.currencyCode}
         </span>
         {country.isActive === false && (
-          <span className="rounded-full bg-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">
+          <span className="rounded-full bg-muted px-1.5 py-0.5 text-micro font-medium text-muted-foreground">
             Inactive
           </span>
         )}
@@ -745,28 +698,28 @@ function CountryRow({
             type="button"
             onClick={handleToggle}
             className={cn(
-              'rounded-md px-2 py-0.5 text-[10px] font-medium',
+              'rounded-md px-2 py-0.5 text-micro font-medium',
               country.isActive
-                ? 'text-amber-700 hover:bg-amber-50'
-                : 'text-green-700 hover:bg-green-50',
+                ? 'text-warning-strong hover:bg-warning-soft'
+                : 'text-success-strong hover:bg-success-soft',
             )}
           >
             {country.isActive ? 'Deactivate' : 'Activate'}
           </button>
-          <button
+          <Button
             type="button"
             onClick={() => setEditing(true)}
-            className="rounded-md px-2 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted"
+            variant="ghost" size="xs"
           >
             Edit
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={handleDelete}
-            className="rounded-md px-2 py-0.5 text-[10px] font-medium text-red-700 hover:bg-red-50"
+            variant="destructive" size="xs"
           >
             Delete
-          </button>
+          </Button>
         </div>
       </RequireRole>
     </div>
@@ -857,23 +810,14 @@ function ProductsTab({
       await deleteAdminGiftCardProduct({ data: { id } })
       await fetchProducts({ page })
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      toast.error(err instanceof Error ? err.message : String(err))
     }
   }
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3">
-        <form onSubmit={handleSearch} className="relative flex-1 sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products..."
-            className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
-          />
-        </form>
+      <Toolbar>
+        <SearchField value={search} onChange={setSearch} onSubmit={handleSearch} placeholder="Search products..." />
 
         <select
           value={providerFilter}
@@ -881,7 +825,7 @@ function ProductsTab({
             setProviderFilter(e.target.value)
             fetchProducts({ providerId: e.target.value, page: 1 })
           }}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="">All providers</option>
           {providers.map((p) => (
@@ -897,7 +841,7 @@ function ProductsTab({
             setVisibilityFilter(e.target.value)
             fetchProducts({ visibility: e.target.value, page: 1 })
           }}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All visibility</option>
           <option value="visible">Visible</option>
@@ -905,19 +849,18 @@ function ProductsTab({
         </select>
 
         <RequireRole>
-          <button
+          <Button
             type="button"
             onClick={() => setShowAddForm(true)}
-            className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            variant="brand" className="ml-auto"
           >
-            <Plus className="size-3.5" />
-            Add Product
-          </button>
+            <Plus />
+            Add product
+          </Button>
         </RequireRole>
-      </div>
+      </Toolbar>
 
       {(showAddForm || editingProduct) && (
-        <div className="mt-4">
           <ProductForm
             providers={providers}
             initial={editingProduct}
@@ -931,22 +874,16 @@ function ProductsTab({
               setEditingProduct(null)
             }}
           />
-        </div>
       )}
 
-      <div className="mt-4 space-y-1">
         {productsList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-            <Package className="size-8 text-muted-foreground/40" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              No gift card products found.
-            </p>
-          </div>
+          <EmptyState icon={Package} title="No gift card products found" />
         ) : (
-          productsList.map((product) => (
+          <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
+          {productsList.map((product) => (
             <div
               key={product.id}
-              className="flex items-center gap-4 rounded-xl border border-border bg-card px-5 py-3 transition-colors hover:bg-muted/40"
+              className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-muted/40"
             >
               <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border">
                 {product.imageUrl ? (
@@ -961,16 +898,16 @@ function ProductsTab({
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">
+                <p className="truncate text-body font-medium text-foreground">
                   {product.displayName || product.name}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="truncate text-caption text-muted-foreground">
                   {product.providerName} &middot; {product.countryCode} &middot;{' '}
                   {product.category ?? 'No category'}
                 </p>
               </div>
 
-              <div className="hidden items-center gap-3 text-xs sm:flex">
+              <div className="hidden items-center gap-3 text-caption sm:flex">
                 <span className="tabular-nums text-foreground">
                   {product.fixedValues
                     ? (product.fixedValues as number[]).join(', ')
@@ -992,7 +929,7 @@ function ProductsTab({
                     className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted"
                   >
                     {product.isFeatured ? (
-                      <Star className="size-3.5 fill-yellow-400 text-yellow-500" />
+                      <Star className="size-3.5 fill-warning text-warning" />
                     ) : (
                       <StarOff className="size-3.5" />
                     )}
@@ -1009,50 +946,28 @@ function ProductsTab({
                       <EyeOff className="size-3.5" />
                     )}
                   </button>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setEditingProduct(product)}
-                    className="rounded-md px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                    variant="ghost" size="xs"
                   >
                     Edit
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     onClick={() => handleDeleteProduct(product.id)}
-                    className="rounded-md p-1.5 text-red-600 transition-colors hover:bg-red-50"
+                    className="rounded-md p-1.5 text-destructive-strong transition-colors hover:bg-destructive-soft"
                   >
                     <Trash2 className="size-3.5" />
                   </button>
                 </div>
               </RequireRole>
             </div>
-          ))
+          ))}
+          </div>
         )}
-      </div>
 
-      {totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-4">
-          <button
-            type="button"
-            disabled={page <= 1 || loading}
-            onClick={() => fetchProducts({ page: page - 1 })}
-            className="rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            Previous
-          </button>
-          <span className="text-xs tabular-nums text-muted-foreground">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages || loading}
-            onClick={() => fetchProducts({ page: page + 1 })}
-            className="rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            Next
-          </button>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} loading={loading} onPage={(next) => fetchProducts({ page: next })} />
     </div>
   )
 }
@@ -1133,19 +1048,29 @@ function ProductForm({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <h3 className="text-sm font-semibold text-foreground">
-        {initial ? 'Edit Product' : 'Add Gift Card Product'}
-      </h3>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <SidePanel
+      open
+      onClose={onCancel}
+      busy={saving}
+      title={initial ? 'Edit gift card product' : 'Add gift card product'}
+      footer={
+        <PanelActions
+          onCancel={onCancel}
+          onSave={handleSubmit}
+          saving={saving}
+          disabled={!providerId || !externalProductId.trim() || !name.trim() || !countryCode.trim() || !currencyCode.trim()}
+        />
+      }
+    >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             Provider *
           </label>
           <select
             value={providerId}
             onChange={(e) => setProviderId(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           >
             <option value="">Select provider</option>
             {providers.map((p) => (
@@ -1156,35 +1081,35 @@ function ProductForm({
           </select>
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             External Product ID *
           </label>
           <input
             value={externalProductId}
             onChange={(e) => setExternalProductId(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm font-mono text-foreground"
+            className={cn(fieldClass, 'mt-1.5 font-mono')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">Name *</label>
+          <label className="block text-body font-medium text-foreground">Name *</label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             Display Name
           </label>
           <input
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             Country Code *
           </label>
           <input
@@ -1192,11 +1117,11 @@ function ProductForm({
             onChange={(e) => setCountryCode(e.target.value)}
             placeholder="NG"
             maxLength={3}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm uppercase text-foreground"
+            className={cn(fieldClass, 'mt-1.5 uppercase')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             Currency Code *
           </label>
           <input
@@ -1204,104 +1129,87 @@ function ProductForm({
             onChange={(e) => setCurrencyCode(e.target.value)}
             placeholder="NGN"
             maxLength={3}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm uppercase text-foreground"
+            className={cn(fieldClass, 'mt-1.5 uppercase')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">Category</label>
+          <label className="block text-body font-medium text-foreground">Category</label>
           <input
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">Image URL</label>
+          <label className="block text-body font-medium text-foreground">Image URL</label>
           <input
             value={imageUrl}
             onChange={(e) => setImageUrl(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             Display Order
           </label>
           <input
             type="number"
             value={displayOrder}
             onChange={(e) => setDisplayOrder(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">Min Value</label>
+          <label className="block text-body font-medium text-foreground">Min Value</label>
           <input
             value={minValue}
             onChange={(e) => setMinValue(e.target.value)}
             placeholder="0.00"
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">Max Value</label>
+          <label className="block text-body font-medium text-foreground">Max Value</label>
           <input
             value={maxValue}
             onChange={(e) => setMaxValue(e.target.value)}
             placeholder="0.00"
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
         <div>
-          <label className="text-[11px] text-muted-foreground">
+          <label className="block text-body font-medium text-foreground">
             Fixed Values (comma-separated)
           </label>
           <input
             value={fixedValuesStr}
             onChange={(e) => setFixedValuesStr(e.target.value)}
             placeholder="500, 1000, 2000, 5000"
-            className="mt-0.5 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            className={cn(fieldClass, 'mt-1.5')}
           />
         </div>
-        <div className="flex items-center gap-4 sm:col-span-3">
-          <label className="flex items-center gap-2 text-xs text-foreground">
+        <div className="flex items-center gap-4 sm:col-span-2">
+          <label className="flex items-center gap-2 text-caption text-foreground">
             <input
               type="checkbox"
               checked={isVisible}
               onChange={(e) => setIsVisible(e.target.checked)}
-              className="rounded border-border"
+              className="size-4 accent-brand"
             />
             Visible
           </label>
-          <label className="flex items-center gap-2 text-xs text-foreground">
+          <label className="flex items-center gap-2 text-caption text-foreground">
             <input
               type="checkbox"
               checked={isFeatured}
               onChange={(e) => setIsFeatured(e.target.checked)}
-              className="rounded border-border"
+              className="size-4 accent-brand"
             />
             Featured
           </label>
         </div>
       </div>
-      <div className="mt-4 flex gap-2">
-        <button
-          type="button"
-          disabled={saving || !providerId || !externalProductId.trim() || !name.trim() || !countryCode.trim() || !currencyCode.trim()}
-          onClick={handleSubmit}
-          className="rounded-md bg-foreground px-4 py-1.5 text-xs font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
-        >
-          {saving ? 'Saving...' : initial ? 'Update' : 'Create'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-md border border-border px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+    </SidePanel>
   )
 }
 
@@ -1323,7 +1231,7 @@ function TransactionsTab({
   const [statusFilter, setStatusFilter] = useState('all')
   const [providerFilter, setProviderFilter] = useState('')
   const [loading, setLoading] = useState(false)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   const fetchTx = useCallback(
     async (opts?: {
@@ -1358,32 +1266,25 @@ function TransactionsTab({
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setExpandedId(null)
+    setOpenId(null)
     fetchTx({ page: 1 })
   }
 
+  const tx = txList.find((t) => t.id === openId)
+
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-3">
-        <form onSubmit={handleSearch} className="relative flex-1 sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search buyer, tx ID..."
-            className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
-          />
-        </form>
+      <Toolbar>
+        <SearchField value={search} onChange={setSearch} onSubmit={handleSearch} placeholder="Search buyer, tx ID..." />
 
         <select
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value)
-            setExpandedId(null)
+            setOpenId(null)
             fetchTx({ status: e.target.value, page: 1 })
           }}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All statuses</option>
           <option value="pending">Pending</option>
@@ -1396,10 +1297,10 @@ function TransactionsTab({
           value={providerFilter}
           onChange={(e) => {
             setProviderFilter(e.target.value)
-            setExpandedId(null)
+            setOpenId(null)
             fetchTx({ providerId: e.target.value, page: 1 })
           }}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="">All providers</option>
           {providers.map((p) => (
@@ -1409,73 +1310,51 @@ function TransactionsTab({
           ))}
         </select>
 
-        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-caption font-medium tabular-nums text-muted-foreground">
           {total}
         </span>
-      </div>
+      </Toolbar>
 
-      <div className="mt-4 space-y-1">
-        {txList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-            <Receipt className="size-8 text-muted-foreground/40" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              No transactions found.
-            </p>
-          </div>
-        ) : (
-          txList.map((tx) => (
-            <div key={tx.id}>
-              <button
-                type="button"
-                onClick={() =>
-                  setExpandedId(expandedId === tx.id ? null : tx.id)
-                }
-                className={cn(
-                  'flex w-full items-center gap-4 rounded-xl border px-5 py-3.5 text-left transition-colors',
-                  expandedId === tx.id
-                    ? 'border-ring bg-muted/60'
-                    : 'border-border bg-card hover:bg-muted/40',
-                )}
-              >
-                <div className="flex size-9 items-center justify-center rounded-full bg-muted ring-1 ring-border">
-                  <Receipt className="size-4 text-muted-foreground" />
-                </div>
+      {txList.length === 0 ? (
+        <EmptyState icon={Receipt} title="No transactions found" />
+      ) : (
+        <DataTable>
+          <THead>
+            <Th>Product</Th>
+            <Th>Buyer</Th>
+            <Th className="text-right">Value</Th>
+            <Th>Status</Th>
+            <Th className="hidden lg:table-cell">Date</Th>
+            <Th><span className="sr-only">Open</span></Th>
+          </THead>
+          <TBody>
+            {txList.map((row) => (
+              <OpenRow key={row.id} selected={openId === row.id} onOpen={() => setOpenId(row.id)}>
+                <Td>
+                  <p className="font-medium text-foreground">{row.productName}</p>
+                  <p className="text-caption text-muted-foreground">{row.providerName}</p>
+                </Td>
+                <Td className="text-muted-foreground">{row.buyerName ?? row.buyerEmail}</Td>
+                <Td className="text-right font-medium whitespace-nowrap tabular-nums">{formatPrice(row.value, row.currencyCode)}</Td>
+                <Td><StatusBadge status={row.status} colors={TX_STATUS_COLORS} /></Td>
+                <Td className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{formatRelativeDate(row.createdAt)}</Td>
+                <OpenCell label={`Open transaction for ${row.productName}`} onOpen={() => setOpenId(row.id)} />
+              </OpenRow>
+            ))}
+          </TBody>
+        </DataTable>
+      )}
 
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {tx.productName}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {tx.buyerName ?? tx.buyerEmail} &middot;{' '}
-                    {tx.providerName}
-                  </p>
-                </div>
-
-                <div className="hidden items-center gap-3 sm:flex">
-                  <span className="text-sm font-medium tabular-nums text-foreground">
-                    {formatPrice(tx.value, tx.currencyCode)}
-                  </span>
-                  <StatusBadge
-                    status={tx.status}
-                    colors={TX_STATUS_COLORS}
-                  />
-                </div>
-
-                <span className="hidden text-[11px] tabular-nums text-muted-foreground lg:block">
-                  {formatRelativeDate(tx.createdAt)}
-                </span>
-
-                {expandedId === tx.id ? (
-                  <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-                )}
-              </button>
-
-              {expandedId === tx.id && (
-                <div className="mb-2 ml-5 rounded-b-xl border border-t-0 border-border bg-card px-6 py-5">
-                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                    <div className="space-y-1.5 text-sm">
+      <SidePanel
+        open={tx !== undefined}
+        onClose={() => setOpenId(null)}
+        closeOnOutsideClick
+        title={tx?.productName ?? 'Transaction'}
+        description={tx && (tx.buyerName ?? tx.buyerEmail)}
+      >
+        {tx && (
+                  <div className="grid grid-cols-1 gap-6 ">
+                    <div className="space-y-1.5 text-body">
                       <InfoRow
                         icon={User}
                         label="Buyer"
@@ -1505,7 +1384,7 @@ function TransactionsTab({
                       )}
                     </div>
 
-                    <div className="space-y-1.5 text-sm">
+                    <div className="space-y-1.5 text-body">
                       <InfoRow
                         icon={DollarSign}
                         label="Value"
@@ -1552,7 +1431,7 @@ function TransactionsTab({
                         />
                       )}
                       {tx.errorMessage && (
-                        <div className="mt-2 rounded-lg bg-red-50 p-3 text-xs text-red-700">
+                        <div className="mt-2 rounded-lg bg-destructive-soft p-3 text-caption text-destructive-strong">
                           <div className="flex items-center gap-1.5">
                             <XCircle className="size-3.5" />
                             <span className="font-medium">Error</span>
@@ -1562,42 +1441,13 @@ function TransactionsTab({
                       )}
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
-          ))
         )}
-      </div>
+      </SidePanel>
 
-      {totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-4">
-          <button
-            type="button"
-            disabled={page <= 1 || loading}
-            onClick={() => {
-              setExpandedId(null)
-              fetchTx({ page: page - 1 })
-            }}
-            className="rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            Previous
-          </button>
-          <span className="text-xs tabular-nums text-muted-foreground">
-            Page {page} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages || loading}
-            onClick={() => {
-              setExpandedId(null)
-              fetchTx({ page: page + 1 })
-            }}
-            className="rounded-full border border-border bg-background px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-          >
-            Next
-          </button>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} loading={loading} onPage={(next) => {
+              setOpenId(null)
+              fetchTx({ page: next })
+            }} />
     </div>
   )
 }
@@ -1616,8 +1466,8 @@ function InfoRow({
   return (
     <div className="flex items-center gap-2">
       <Icon className="size-3.5 text-muted-foreground" />
-      <span className="text-xs text-muted-foreground">{label}:</span>
-      <span className="text-xs text-foreground">{value}</span>
+      <span className="text-caption text-muted-foreground">{label}:</span>
+      <span className="text-caption text-foreground">{value}</span>
     </div>
   )
 }

@@ -1,12 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
 import {
-  Search,
   Timer,
   Plus,
-  X,
-  ChevronDown,
-  ChevronUp,
   Trash2,
   Play,
   Pencil,
@@ -46,6 +42,12 @@ import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
 import { requirePageRole } from '@/lib/page-role'
 import { withCode } from '@/components/admin/confirm-code'
+import { Button } from '@/components/ui/button'
+import { fieldClass, filterClass } from '@/components/ui/input'
+import { Page, PageHeader, Toolbar, SearchField, EmptyState, DataTable, THead, Th, TBody, Td, OpenRow, OpenCell } from '@/components/admin/page'
+import { SidePanel, PanelActions, PanelError } from '@/components/admin/panel'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { toast } from '@/components/ui/sonner'
 
 export const Route = createFileRoute('/_admin/cron')({
   beforeLoad: ({ context }) => requirePageRole(context.user.adminRole, 'admin'),
@@ -83,9 +85,9 @@ const PROVIDER_LABELS: Record<string, { label: string; icon: typeof Cloud }> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  success: 'bg-green-100 text-green-700',
-  failure: 'bg-red-100 text-red-700',
-  running: 'bg-blue-100 text-blue-700',
+  success: 'bg-success-soft text-success-strong',
+  failure: 'bg-destructive-soft text-destructive-strong',
+  running: 'bg-info-soft text-info-strong',
 }
 
 function describeCron(expr: string): string {
@@ -125,7 +127,7 @@ function formatRelativeTime(date: Date | string | null): string {
   if (diffHours < 24) return `${diffHours}h ago`
   const diffDays = Math.floor(diffHours / 24)
   if (diffDays < 30) return `${diffDays}d ago`
-  return d.toLocaleDateString()
+  return d.toLocaleDateString('en-US')
 }
 
 type ActiveTab = 'jobs' | 'connections'
@@ -144,7 +146,7 @@ function CronPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [seeding, setSeeding] = useState(false)
   const [triggeringId, setTriggeringId] = useState<string | null>(null)
 
@@ -183,12 +185,12 @@ function CronPage() {
       const result = await seedSystemCronJobs()
       await refetch()
       if (result.created > 0) {
-        alert(`Seeded ${result.created} system cron jobs (${result.skipped} already existed).`)
+        toast.success(`Seeded ${result.created} system cron jobs (${result.skipped} already existed).`)
       } else {
-        alert('All system cron jobs already exist.')
+        toast.success('All system cron jobs already exist.')
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to seed')
+      toast.error(err instanceof Error ? err.message : 'Failed to seed')
     } finally {
       setSeeding(false)
     }
@@ -265,7 +267,7 @@ function CronPage() {
         prev.map((j) => (j.id === id ? { ...j, isEnabled } : j)),
       )
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to toggle')
+      toast.error(err instanceof Error ? err.message : 'Failed to toggle')
     }
   }
 
@@ -274,9 +276,9 @@ function CronPage() {
     try {
       await deleteCronJob({ data: { id } })
       await refetch()
-      if (expandedId === id) setExpandedId(null)
+      if (openId === id) setOpenId(null)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete')
+      toast.error(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -298,10 +300,10 @@ function CronPage() {
         ),
       )
       if (result.status === 'failure') {
-        alert(`Job failed: ${result.error}`)
+        toast.error(`Job failed: ${result.error}`)
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to trigger')
+      toast.error(err instanceof Error ? err.message : 'Failed to trigger')
     } finally {
       setTriggeringId(null)
     }
@@ -314,7 +316,7 @@ function CronPage() {
       const result = await syncAllToQStash()
       setSyncResults(result.results)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to sync')
+      toast.error(err instanceof Error ? err.message : 'Failed to sync')
     } finally {
       setSyncingQStash(false)
     }
@@ -326,7 +328,7 @@ function CronPage() {
       const result = await getCloudflareCronConfig()
       setCfConfig(result.config)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to generate config')
+      toast.error(err instanceof Error ? err.message : 'Failed to generate config')
     } finally {
       setLoadingCfConfig(false)
     }
@@ -336,9 +338,9 @@ function CronPage() {
     setSyncingCloudflare(true)
     try {
       const result = await syncAllToCloudflare()
-      alert(`Synced ${result.synced} cron triggers to Cloudflare Worker`)
+      toast.success(`Synced ${result.synced} cron triggers to Cloudflare Worker`)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to sync to Cloudflare')
+      toast.error(err instanceof Error ? err.message : 'Failed to sync to Cloudflare')
     } finally {
       setSyncingCloudflare(false)
     }
@@ -347,107 +349,65 @@ function CronPage() {
   const handleSyncOneToQStash = async (id: string) => {
     try {
       const result = await syncOneToQStash({ data: { id } })
-      alert(`Synced: ${result.action}`)
+      toast.success(`Synced: ${result.action}`)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to sync')
+      toast.error(err instanceof Error ? err.message : 'Failed to sync')
     }
   }
 
   const systemCount = items.filter((j) => j.isSystem).length
+  const openJob = items.find((j) => j.id === openId)
   const enabledCount = items.filter((j) => j.isEnabled).length
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto px-8 pb-8 pt-7">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Cron Jobs</h1>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-            {items.length}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
+    <Page>
+      <PageHeader
+        title="Cron jobs"
+        count={items.length}
+        description={`${enabledCount} enabled · ${systemCount} system · ${items.length - systemCount} custom`}
+        actions={<div className="flex items-center gap-2">
           {systemCount === 0 && (
-            <button
+            <Button
               type="button"
               onClick={handleSeed}
               disabled={seeding}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+              variant="outline"
             >
               <RefreshCw className={cn('size-4', seeding && 'animate-spin')} />
-              {seeding ? 'Seeding...' : 'Seed System Jobs'}
-            </button>
+              {seeding ? 'Seeding...' : 'Seed system jobs'}
+            </Button>
           )}
-          <button
+          <Button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-colors hover:bg-foreground/90"
+            variant="brand"
           >
             <Plus className="size-4" />
-            Add Job
-          </button>
-        </div>
-      </div>
+            Add job
+          </Button>
+        </div>}
+      />
 
-      <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
-        <span>{enabledCount} enabled</span>
-        <span>{systemCount} system</span>
-        <span>{items.length - systemCount} custom</span>
-      </div>
 
-      <div className="mt-5 flex items-center gap-1 border-b border-border">
-        <button
-          type="button"
-          onClick={() => setActiveTab('jobs')}
-          className={cn(
-            'px-4 py-2 text-sm font-medium transition-colors',
-            activeTab === 'jobs'
-              ? 'border-b-2 border-foreground text-foreground'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          <span className="flex items-center gap-1.5">
-            <Timer className="size-3.5" />
-            Jobs
-          </span>
-        </button>
-        <RequireRole role="super_admin">
-          <button
-            type="button"
-            onClick={() => setActiveTab('connections')}
-            className={cn(
-              'px-4 py-2 text-sm font-medium transition-colors',
-              activeTab === 'connections'
-                ? 'border-b-2 border-foreground text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <span className="flex items-center gap-1.5">
-              <Link2 className="size-3.5" />
-              Connections
-            </span>
-          </button>
-        </RequireRole>
-      </div>
+      <Tabs value={activeTab} onValueChange={(tab) => setActiveTab(tab as ActiveTab)} className="mt-5">
+        <TabsList variant="line">
+          <TabsTrigger value="jobs"><Timer />Jobs</TabsTrigger>
+          <RequireRole role="super_admin">
+            <TabsTrigger value="connections"><Link2 />Connections</TabsTrigger>
+          </RequireRole>
+        </TabsList>
+      </Tabs>
 
       {activeTab === 'connections' && <ConnectionsPanel />}
 
       {activeTab === 'jobs' && <>
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <form onSubmit={(e) => e.preventDefault()} className="relative flex-1 sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search jobs..."
-            className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
-          />
-        </form>
+      <Toolbar>
+        <SearchField value={search} onChange={setSearch} placeholder="Search jobs..." />
 
         <select
           value={providerFilter}
           onChange={(e) => setProviderFilter(e.target.value)}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All providers</option>
           <option value="cloudflare">Cloudflare</option>
@@ -458,7 +418,7 @@ function CronPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All statuses</option>
           <option value="enabled">Enabled</option>
@@ -466,39 +426,38 @@ function CronPage() {
           <option value="system">System only</option>
         </select>
 
-        <button
+        <Button
           type="button"
-          onClick={() => setShowSyncPanel((v) => !v)}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          onClick={() => setShowSyncPanel(true)}
+          variant="outline" className="ml-auto"
         >
           <Cloud className="size-3.5" />
-          Provider Sync
-          {showSyncPanel ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
-        </button>
-      </div>
+          Provider sync
+        </Button>
+      </Toolbar>
 
-      {showSyncPanel && (
-        <div className="mt-4 rounded-xl border border-border bg-card p-5">
-          <h3 className="text-sm font-semibold text-foreground">Provider Sync</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Push cron job configurations to external providers. Jobs must have the matching provider set.
-          </p>
-
-          <div className="mt-4 flex flex-col gap-4 sm:flex-row">
+      <SidePanel
+        open={showSyncPanel}
+        onClose={() => setShowSyncPanel(false)}
+        closeOnOutsideClick
+        title="Provider sync"
+        description="Send the jobs to the providers that run them. A job must have the matching provider set."
+      >
+          <div className="space-y-4">
             <div className="flex-1 rounded-lg border border-border p-4">
               <div className="flex items-center gap-2">
                 <Cloud className="size-4 text-muted-foreground" />
-                <h4 className="text-xs font-semibold text-foreground">Cloudflare Workers</h4>
+                <h4 className="text-caption font-semibold text-foreground">Cloudflare Workers</h4>
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">
+              <p className="mt-1 text-micro text-muted-foreground">
                 Generate wrangler.toml config or sync triggers directly via the Cloudflare API.
               </p>
               <div className="mt-3 flex items-center gap-2">
-                <button
+                <Button
                   type="button"
                   onClick={handleShowCfConfig}
                   disabled={loadingCfConfig}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                  variant="outline" size="sm"
                 >
                   {loadingCfConfig ? (
                     <Loader2 className="size-3 animate-spin" />
@@ -506,12 +465,12 @@ function CronPage() {
                     <Cloud className="size-3" />
                   )}
                   Generate Config
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   onClick={handleSyncCloudflare}
                   disabled={syncingCloudflare}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                  variant="outline" size="sm"
                 >
                   {syncingCloudflare ? (
                     <Loader2 className="size-3 animate-spin" />
@@ -519,20 +478,20 @@ function CronPage() {
                     <RefreshCw className="size-3" />
                   )}
                   {syncingCloudflare ? 'Syncing...' : 'Sync to Cloudflare'}
-                </button>
+                </Button>
               </div>
               {cfConfig && (
                 <div className="mt-3">
-                  <pre className="max-h-48 overflow-auto rounded-lg bg-muted p-3 text-xs font-mono text-foreground">
+                  <pre className="max-h-48 overflow-auto rounded-lg bg-muted p-3 text-caption font-mono text-foreground">
                     {cfConfig}
                   </pre>
                   <button
                     type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(cfConfig)
-                      alert('Copied to clipboard')
+                      toast.success('Copied to clipboard')
                     }}
-                    className="mt-2 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                    className="mt-2 text-micro font-medium text-muted-foreground hover:text-foreground"
                   >
                     Copy to clipboard
                   </button>
@@ -543,16 +502,16 @@ function CronPage() {
             <div className="flex-1 rounded-lg border border-border p-4">
               <div className="flex items-center gap-2">
                 <Cloud className="size-4 text-muted-foreground" />
-                <h4 className="text-xs font-semibold text-foreground">Upstash QStash</h4>
+                <h4 className="text-caption font-semibold text-foreground">Upstash QStash</h4>
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">
+              <p className="mt-1 text-micro text-muted-foreground">
                 Sync all jobs with provider set to "Upstash" to QStash. Creates, updates, pauses, or resumes schedules.
               </p>
-              <button
+              <Button
                 type="button"
                 onClick={handleSyncQStash}
                 disabled={syncingQStash}
-                className="mt-3 inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                variant="outline" size="sm" className="mt-3"
               >
                 {syncingQStash ? (
                   <Loader2 className="size-3 animate-spin" />
@@ -560,19 +519,19 @@ function CronPage() {
                   <RefreshCw className="size-3" />
                 )}
                 {syncingQStash ? 'Syncing...' : 'Sync All to QStash'}
-              </button>
+              </Button>
               {syncResults && (
                 <div className="mt-3 space-y-1">
                   {syncResults.map((r) => (
                     <div
                       key={r.slug}
                       className={cn(
-                        'flex items-center gap-2 rounded px-2 py-1 text-xs',
+                        'flex items-center gap-2 rounded px-2 py-1 text-caption',
                         r.action === 'error'
                           ? 'bg-destructive/10 text-destructive'
                           : r.action === 'skipped'
                             ? 'bg-muted text-muted-foreground'
-                            : 'bg-green-50 text-green-700',
+                            : 'bg-success-soft text-success-strong',
                       )}
                     >
                       {r.action === 'error' ? (
@@ -591,52 +550,102 @@ function CronPage() {
               )}
             </div>
           </div>
-        </div>
-      )}
+      </SidePanel>
 
-      {showForm && (
-        <CronForm
-          form={form}
-          setForm={setForm}
-          saving={saving}
-          error={error}
-          onSave={handleSave}
-          onCancel={() => setShowForm(false)}
-          isEditing={!!form.id}
+      <CronForm
+        open={showForm}
+        form={form}
+        setForm={setForm}
+        saving={saving}
+        error={error}
+        onSave={handleSave}
+        onCancel={() => setShowForm(false)}
+        isEditing={!!form.id}
+      />
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={Timer}
+          title={items.length === 0 ? 'No cron jobs yet' : 'No cron jobs match your filters'}
+          description={items.length === 0 ? 'Seed the system jobs to get started.' : undefined}
         />
+      ) : (
+        <DataTable>
+          <THead>
+            <Th>Job</Th>
+            <Th className="hidden sm:table-cell">Schedule</Th>
+            <Th className="hidden md:table-cell">Provider</Th>
+            <Th>Last run</Th>
+            <Th>Status</Th>
+            <Th><span className="sr-only">Open</span></Th>
+          </THead>
+          <TBody>
+            {filtered.map((job) => (
+              <OpenRow key={job.id} selected={openId === job.id} onOpen={() => setOpenId(job.id)}>
+                <Td>
+                  <p className="font-medium text-foreground">{job.name}</p>
+                  <p className="text-caption text-muted-foreground">{job.isSystem ? 'System' : 'Custom'}</p>
+                </Td>
+                <Td className="hidden sm:table-cell">
+                  <p className="whitespace-nowrap text-foreground">{describeCron(job.schedule)}</p>
+                  <p className="font-mono text-caption text-muted-foreground">{job.schedule}</p>
+                </Td>
+                <Td className="hidden text-muted-foreground md:table-cell">
+                  {PROVIDER_LABELS[job.provider]?.label ?? job.provider}
+                </Td>
+                <Td>
+                  <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap text-muted-foreground">
+                    {formatRelativeTime(job.lastRunAt)}
+                    {job.lastRunStatus && (
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-micro font-semibold capitalize',
+                          STATUS_COLORS[job.lastRunStatus] ?? 'bg-muted text-muted-foreground',
+                        )}
+                      >
+                        {job.lastRunStatus}
+                      </span>
+                    )}
+                  </div>
+                </Td>
+                <Td>
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-micro font-semibold',
+                      job.isEnabled ? 'bg-success-soft text-success-strong' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {job.isEnabled ? 'Enabled' : 'Disabled'}
+                  </span>
+                </Td>
+                <OpenCell label={`Open ${job.name}`} onOpen={() => setOpenId(job.id)} />
+              </OpenRow>
+            ))}
+          </TBody>
+        </DataTable>
       )}
 
-      <div className="mt-5 space-y-1">
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-            <Timer className="size-8 text-muted-foreground/40" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              {items.length === 0
-                ? 'No cron jobs yet. Seed system jobs to get started.'
-                : 'No cron jobs match your filters.'}
-            </p>
-          </div>
-        ) : (
-          filtered.map((job) => (
-            <CronRowItem
-              key={job.id}
-              job={job}
-              expanded={expandedId === job.id}
-              triggering={triggeringId === job.id}
-              onToggleExpand={() =>
-                setExpandedId(expandedId === job.id ? null : job.id)
-              }
-              onEdit={() => openEdit(job)}
-              onDelete={() => handleDelete(job.id)}
-              onToggle={(enabled) => handleToggle(job.id, enabled)}
-              onTrigger={() => handleTrigger(job.id)}
-              onSyncQStash={() => handleSyncOneToQStash(job.id)}
-            />
-          ))
+      <SidePanel
+        open={openJob !== undefined}
+        onClose={() => setOpenId(null)}
+        closeOnOutsideClick
+        title={openJob?.name ?? 'Cron job'}
+        description={openJob?.description}
+      >
+        {openJob && (
+          <CronDetailPanel
+            job={openJob}
+            triggering={triggeringId === openJob.id}
+            onEdit={() => openEdit(openJob)}
+            onDelete={() => handleDelete(openJob.id)}
+            onToggle={(enabled) => handleToggle(openJob.id, enabled)}
+            onTrigger={() => handleTrigger(openJob.id)}
+            onSyncQStash={() => handleSyncOneToQStash(openJob.id)}
+          />
         )}
-      </div>
+      </SidePanel>
       </>}
-    </div>
+    </Page>
   )
 }
 
@@ -676,7 +685,7 @@ function ConnectionsPanel() {
         cronSecret: data.general.hasCronSecret ? PASSWORD_MASK : '',
       })
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to load connections')
+      toast.error(err instanceof Error ? err.message : 'Failed to load connections')
     } finally {
       setLoading(false)
     }
@@ -698,7 +707,7 @@ function ConnectionsPanel() {
       }))
       await fetchConnections()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to save')
+      toast.error(err instanceof Error ? err.message : 'Failed to save')
     } finally {
       setSavingProvider(null)
     }
@@ -724,7 +733,7 @@ function ConnectionsPanel() {
       setTestResult(null)
       await fetchConnections()
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete')
+      toast.error(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -739,30 +748,30 @@ function ConnectionsPanel() {
   if (!connections) return null
 
   const inputClass =
-    'h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50'
+    fieldClass
 
   return (
     <div className="mt-5 space-y-5">
       <div className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-center gap-2">
           <Settings2 className="size-4 text-muted-foreground" />
-          <h3 className="text-sm font-semibold text-foreground">General</h3>
+          <h3 className="text-body font-semibold text-foreground">General</h3>
           {connections.general.configured && (
-            <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700">
+            <span className="rounded-full bg-success-soft px-2 py-0.5 text-micro font-semibold text-success-strong">
               {connections.general.source === 'db' ? 'DB' : 'ENV'}
             </span>
           )}
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-caption text-muted-foreground">
           The secret sent with each request to the main app.
         </p>
         {connections.general.envConfigured && connections.general.source !== 'db' && (
-          <p className="mt-2 text-[11px] text-green-600">Using the CRON_SECRET environment variable</p>
+          <p className="mt-2 text-micro text-success-strong">Using the CRON_SECRET environment variable</p>
         )}
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">Cron Secret</span>
+            <span className="block text-body font-medium text-foreground">Cron Secret</span>
             <div className="relative">
               <input
                 type={showCronSecret ? 'text' : 'password'}
@@ -781,7 +790,7 @@ function ConnectionsPanel() {
             </div>
           </label>
           <label className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">App URL</span>
+            <span className="block text-body font-medium text-foreground">App URL</span>
             <input
               type="url"
               value={connections.general.appUrl}
@@ -806,23 +815,23 @@ function ConnectionsPanel() {
       <div className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-center gap-2">
           <Cloud className="size-4 text-muted-foreground" />
-          <h3 className="text-sm font-semibold text-foreground">Cloudflare Workers</h3>
+          <h3 className="text-body font-semibold text-foreground">Cloudflare Workers</h3>
           {connections.cloudflare.configured && (
-            <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700">
+            <span className="rounded-full bg-success-soft px-2 py-0.5 text-micro font-semibold text-success-strong">
               {connections.cloudflare.source === 'db' ? 'DB' : 'ENV'}
             </span>
           )}
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-caption text-muted-foreground">
           API credentials for managing Cloudflare Workers cron triggers.
         </p>
         {connections.cloudflare.envConfigured && connections.cloudflare.source !== 'db' && (
-          <p className="mt-2 text-[11px] text-green-600">Using environment variables (CF_API_TOKEN, CF_ACCOUNT_ID, CF_WORKER_NAME)</p>
+          <p className="mt-2 text-micro text-success-strong">Using environment variables (CF_API_TOKEN, CF_ACCOUNT_ID, CF_WORKER_NAME)</p>
         )}
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">API Token</span>
+            <span className="block text-body font-medium text-foreground">API Token</span>
             <div className="relative">
               <input
                 type={showCfToken ? 'text' : 'password'}
@@ -841,7 +850,7 @@ function ConnectionsPanel() {
             </div>
           </label>
           <label className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">Account ID</span>
+            <span className="block text-body font-medium text-foreground">Account ID</span>
             <input
               type="text"
               value={cfForm.accountId}
@@ -851,7 +860,7 @@ function ConnectionsPanel() {
             />
           </label>
           <label className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">Worker Name</span>
+            <span className="block text-body font-medium text-foreground">Worker Name</span>
             <input
               type="text"
               value={cfForm.workerName}
@@ -876,23 +885,23 @@ function ConnectionsPanel() {
       <div className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-center gap-2">
           <Zap className="size-4 text-muted-foreground" />
-          <h3 className="text-sm font-semibold text-foreground">Upstash QStash</h3>
+          <h3 className="text-body font-semibold text-foreground">Upstash QStash</h3>
           {connections.upstash.configured && (
-            <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700">
+            <span className="rounded-full bg-success-soft px-2 py-0.5 text-micro font-semibold text-success-strong">
               {connections.upstash.source === 'db' ? 'DB' : 'ENV'}
             </span>
           )}
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-caption text-muted-foreground">
           API token for managing Upstash QStash scheduled messages.
         </p>
         {connections.upstash.envConfigured && connections.upstash.source !== 'db' && (
-          <p className="mt-2 text-[11px] text-green-600">Using environment variable (QSTASH_TOKEN)</p>
+          <p className="mt-2 text-micro text-success-strong">Using environment variable (QSTASH_TOKEN)</p>
         )}
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">QStash Token</span>
+            <span className="block text-body font-medium text-foreground">QStash Token</span>
             <div className="relative">
               <input
                 type={showUpstashToken ? 'text' : 'password'}
@@ -948,40 +957,40 @@ function ConnectionActions({
   return (
     <div className="mt-4 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        <Button
           type="button"
           onClick={onSave}
           disabled={saving}
-          className="inline-flex items-center gap-1 rounded-lg bg-foreground px-4 py-1.5 text-xs font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
+          variant="brand" size="sm"
         >
           {saving ? <Loader2 className="size-3 animate-spin" /> : <Shield className="size-3" />}
           {saving ? 'Saving...' : 'Save Credentials'}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           onClick={onTest}
           disabled={testing}
-          className="inline-flex items-center gap-1 rounded-lg border border-border px-4 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+          variant="outline" size="sm"
         >
           {testing ? <Loader2 className="size-3 animate-spin" /> : <Zap className="size-3" />}
           {testing ? 'Testing...' : 'Test Connection'}
-        </button>
+        </Button>
         {configured && (
-          <button
+          <Button
             type="button"
             onClick={onDelete}
-            className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-4 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+            variant="destructive" size="sm"
           >
             <Trash2 className="size-3" />
             Remove Saved
-          </button>
+          </Button>
         )}
       </div>
       {testResult && (
         <div
           className={cn(
-            'flex items-start gap-2 rounded-lg px-3 py-2 text-xs',
-            testResult.ok ? 'bg-green-50 text-green-700' : 'bg-destructive/10 text-destructive',
+            'flex items-start gap-2 rounded-lg px-3 py-2 text-caption',
+            testResult.ok ? 'bg-success-soft text-success-strong' : 'bg-destructive/10 text-destructive',
           )}
         >
           {testResult.ok ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" /> : <XCircle className="mt-0.5 size-3.5 shrink-0" />}
@@ -993,6 +1002,7 @@ function ConnectionActions({
 }
 
 function CronForm({
+  open,
   form,
   setForm,
   saving,
@@ -1001,6 +1011,7 @@ function CronForm({
   onCancel,
   isEditing,
 }: {
+  open: boolean
   form: FormState
   setForm: React.Dispatch<React.SetStateAction<FormState>>
   saving: boolean
@@ -1010,26 +1021,20 @@ function CronForm({
   isEditing: boolean
 }) {
   const inputClass =
-    'h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50'
+    fieldClass
 
   return (
-    <div className="mt-5 rounded-xl border border-border bg-card p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-foreground">
-          {isEditing ? 'Edit Cron Job' : 'New Cron Job'}
-        </h2>
-        <button type="button" onClick={onCancel} className="text-muted-foreground hover:text-foreground">
-          <X className="size-4" />
-        </button>
-      </div>
-
-      {error && (
-        <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <SidePanel
+      open={open}
+      onClose={onCancel}
+      busy={saving}
+      title={isEditing ? 'Edit cron job' : 'New cron job'}
+      footer={<PanelActions onCancel={onCancel} onSave={onSave} saving={saving} label={isEditing ? 'Save' : 'Create job'} />}
+    >
+      <PanelError>{error}</PanelError>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Name *</span>
+          <span className="block text-body font-medium text-foreground">Name *</span>
           <input
             type="text"
             value={form.name}
@@ -1040,7 +1045,7 @@ function CronForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Slug *</span>
+          <span className="block text-body font-medium text-foreground">Slug *</span>
           <input
             type="text"
             value={form.slug}
@@ -1060,7 +1065,7 @@ function CronForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Provider *</span>
+          <span className="block text-body font-medium text-foreground">Provider *</span>
           <select
             value={form.provider}
             onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value as FormState['provider'] }))}
@@ -1073,7 +1078,7 @@ function CronForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Endpoint *</span>
+          <span className="block text-body font-medium text-foreground">Endpoint *</span>
           <input
             type="text"
             value={form.endpoint}
@@ -1084,7 +1089,7 @@ function CronForm({
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Schedule (cron) *</span>
+          <span className="block text-body font-medium text-foreground">Schedule (cron) *</span>
           <input
             type="text"
             value={form.schedule}
@@ -1093,12 +1098,12 @@ function CronForm({
             className={cn(inputClass, 'font-mono')}
           />
           {form.schedule && (
-            <p className="text-[11px] text-muted-foreground">{describeCron(form.schedule)}</p>
+            <p className="text-micro text-muted-foreground">{describeCron(form.schedule)}</p>
           )}
         </label>
 
         <label className="space-y-1">
-          <span className="text-xs font-medium text-muted-foreground">Timezone</span>
+          <span className="block text-body font-medium text-foreground">Timezone</span>
           <input
             type="text"
             value={form.timezone}
@@ -1108,8 +1113,8 @@ function CronForm({
           />
         </label>
 
-        <label className="space-y-1 sm:col-span-2 lg:col-span-3">
-          <span className="text-xs font-medium text-muted-foreground">Description</span>
+        <label className="space-y-1 sm:col-span-2">
+          <span className="block text-body font-medium text-foreground">Description</span>
           <input
             type="text"
             value={form.description}
@@ -1120,127 +1125,7 @@ function CronForm({
         </label>
       </div>
 
-      <div className="mt-5 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={saving}
-          className="rounded-lg bg-foreground px-5 py-2 text-sm font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
-        >
-          {saving ? 'Saving...' : isEditing ? 'Update' : 'Create'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-border px-5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function CronRowItem({
-  job,
-  expanded,
-  triggering,
-  onToggleExpand,
-  onEdit,
-  onDelete,
-  onToggle,
-  onTrigger,
-  onSyncQStash,
-}: {
-  job: CronRow
-  expanded: boolean
-  triggering: boolean
-  onToggleExpand: () => void
-  onEdit: () => void
-  onDelete: () => void
-  onToggle: (enabled: boolean) => void
-  onTrigger: () => void
-  onSyncQStash: () => void
-}) {
-  const ProviderIcon = PROVIDER_LABELS[job.provider]?.icon ?? Hand
-
-  return (
-    <div className={cn('rounded-xl border bg-card', job.isEnabled ? 'border-border' : 'border-border/60 opacity-70')}>
-      <button
-        type="button"
-        onClick={onToggleExpand}
-        className="flex w-full items-center gap-4 px-5 py-3.5 text-left transition-colors hover:bg-muted/40"
-      >
-        <div className={cn(
-          'flex size-9 items-center justify-center rounded-lg',
-          job.isEnabled ? 'bg-muted' : 'bg-muted/60',
-        )}>
-          <Timer className="size-4 text-muted-foreground" />
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-foreground">{job.name}</span>
-            {job.isSystem && (
-              <span className="rounded bg-amber-100 px-1.5 py-px text-[10px] font-semibold text-amber-700">
-                SYSTEM
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground font-mono">{job.schedule}</p>
-        </div>
-
-        <div className="hidden items-center gap-1 text-xs text-muted-foreground md:flex">
-          <ProviderIcon className="size-3" />
-          <span>{PROVIDER_LABELS[job.provider]?.label ?? job.provider}</span>
-        </div>
-
-        <div className="hidden items-center gap-1 text-xs text-muted-foreground lg:flex">
-          <Clock className="size-3" />
-          <span>{formatRelativeTime(job.lastRunAt)}</span>
-        </div>
-
-        {job.lastRunStatus && (
-          <span
-            className={cn(
-              'rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize',
-              STATUS_COLORS[job.lastRunStatus] ?? 'bg-gray-100 text-gray-600',
-            )}
-          >
-            {job.lastRunStatus}
-          </span>
-        )}
-
-        <span
-          className={cn(
-            'rounded-full px-2 py-0.5 text-[10px] font-semibold',
-            job.isEnabled ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600',
-          )}
-        >
-          {job.isEnabled ? 'Enabled' : 'Disabled'}
-        </span>
-
-        {expanded ? (
-          <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-        )}
-      </button>
-
-      {expanded && (
-        <div className="border-t border-border px-5 py-4">
-          <CronDetailPanel
-            job={job}
-            triggering={triggering}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onToggle={onToggle}
-            onTrigger={onTrigger}
-            onSyncQStash={onSyncQStash}
-          />
-        </div>
-      )}
-    </div>
+    </SidePanel>
   )
 }
 
@@ -1263,11 +1148,7 @@ function CronDetailPanel({
 }) {
   return (
     <div className="space-y-5">
-      {job.description && (
-        <p className="text-sm text-muted-foreground">{job.description}</p>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <InfoBlock label="Endpoint" value={job.endpoint} mono />
         <InfoBlock label="Schedule" value={`${job.schedule} (${describeCron(job.schedule)})`} />
         <InfoBlock label="Timezone" value={job.timezone} />
@@ -1284,16 +1165,16 @@ function CronDetailPanel({
       {job.lastRunError && (
         <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-          <p className="text-xs text-destructive">{job.lastRunError}</p>
+          <p className="text-caption text-destructive">{job.lastRunError}</p>
         </div>
       )}
 
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           type="button"
           onClick={onTrigger}
           disabled={triggering}
-          className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+          variant="outline" size="sm"
         >
           {triggering ? (
             <Loader2 className="size-3 animate-spin" />
@@ -1301,25 +1182,16 @@ function CronDetailPanel({
             <Play className="size-3" />
           )}
           {triggering ? 'Running...' : 'Run Now'}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           onClick={onEdit}
-          className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          variant="outline" size="sm"
         >
           <Pencil className="size-3" />
           Edit
-        </button>
-        <button
-          type="button"
-          onClick={() => onToggle(!job.isEnabled)}
-          className={cn(
-            'inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
-            job.isEnabled
-              ? 'border-amber-300 text-amber-700 hover:bg-amber-50'
-              : 'border-green-300 text-green-700 hover:bg-green-50',
-          )}
-        >
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => onToggle(!job.isEnabled)}>
           {job.isEnabled ? (
             <>
               <XCircle className="size-3" />
@@ -1331,26 +1203,26 @@ function CronDetailPanel({
               Enable
             </>
           )}
-        </button>
+        </Button>
         {job.provider === 'upstash' && (
-          <button
+          <Button
             type="button"
             onClick={onSyncQStash}
-            className="inline-flex items-center gap-1 rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50"
+            variant="outline" size="sm"
           >
             <Cloud className="size-3" />
             Sync to QStash
-          </button>
+          </Button>
         )}
         {!job.isSystem && (
-          <button
+          <Button
             type="button"
             onClick={onDelete}
-            className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
+            variant="destructive" size="sm"
           >
             <Trash2 className="size-3" />
             Delete
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -1360,8 +1232,8 @@ function CronDetailPanel({
 function InfoBlock({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className={cn('text-sm font-medium text-foreground', mono && 'font-mono text-xs')}>{value}</p>
+      <p className="text-micro text-muted-foreground">{label}</p>
+      <p className={cn('text-body font-medium text-foreground', mono && 'font-mono text-caption')}>{value}</p>
     </div>
   )
 }

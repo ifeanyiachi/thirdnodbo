@@ -59,21 +59,21 @@ export function DefaultDesignSection({
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-base font-semibold text-foreground">Default design</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">
+        <h2 className="text-body-lg font-semibold text-foreground">Default design</h2>
+        <p className="mt-0.5 text-body text-muted-foreground">
           Used when a nod has no theme of its own, and for any part a preset leaves on Default.
         </p>
       </div>
 
       {/* Default Background */}
       <div>
-        <h3 className="mb-3 text-sm font-medium text-foreground">Default Background</h3>
+        <h3 className="mb-3 text-body font-medium text-foreground">Default Background</h3>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setBgId('')}
             className={cn(
-              'flex size-12 items-center justify-center rounded-lg border-2 text-[10px] text-muted-foreground transition-colors',
+              'flex size-12 items-center justify-center rounded-lg border-2 text-micro text-muted-foreground transition-colors',
               bgId === '' ? 'border-brand bg-brand/5' : 'border-border',
             )}
           >
@@ -111,13 +111,13 @@ export function DefaultDesignSection({
 
       {/* Default Swatch */}
       <div>
-        <h3 className="mb-3 text-sm font-medium text-foreground">Default Nod Swatch</h3>
+        <h3 className="mb-3 text-body font-medium text-foreground">Default Nod Swatch</h3>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setSwatchId('')}
             className={cn(
-              'flex size-12 items-center justify-center rounded-lg border-2 text-[10px] text-muted-foreground transition-colors',
+              'flex size-12 items-center justify-center rounded-lg border-2 text-micro text-muted-foreground transition-colors',
               swatchId === '' ? 'border-brand bg-brand/5' : 'border-border',
             )}
           >
@@ -151,13 +151,13 @@ export function DefaultDesignSection({
 
       {/* Default Font */}
       <div>
-        <h3 className="mb-3 text-sm font-medium text-foreground">Default Font</h3>
+        <h3 className="mb-3 text-body font-medium text-foreground">Default Font</h3>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setFontId('')}
             className={cn(
-              'rounded-lg border-2 px-3 py-2 text-sm transition-colors',
+              'rounded-lg border-2 px-3 py-2 text-body transition-colors',
               fontId === '' ? 'border-brand bg-brand/5' : 'border-border',
             )}
           >
@@ -169,7 +169,7 @@ export function DefaultDesignSection({
               type="button"
               onClick={() => setFontId(f.id)}
               className={cn(
-                'rounded-lg border-2 px-3 py-2 text-sm transition-colors',
+                'rounded-lg border-2 px-3 py-2 text-body transition-colors',
                 fontId === f.id ? 'border-brand bg-brand/5' : 'border-border',
               )}
             >
@@ -179,8 +179,8 @@ export function DefaultDesignSection({
         </div>
       </div>
 
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button onClick={handleSave} disabled={saving} className="gap-1.5">
+      {error && <p role="alert" className="text-body text-destructive">{error}</p>}
+      <Button variant="brand" onClick={handleSave} disabled={saving} className="gap-1.5">
         {saving ? (
           <><Loader2 className="size-3.5 animate-spin" /> Saving...</>
         ) : saved ? (

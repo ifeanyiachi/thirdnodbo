@@ -1,21 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import {
-  ArrowLeft,
-  Building2,
-  Search,
-  Mail,
-  Calendar,
-  Plug,
-  Heart,
-  Crown,
-  Shield,
-  User,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Briefcase,
-} from 'lucide-react'
+import { ArrowLeft, Building2, Search, Mail, Calendar, Plug, Heart, Crown, Shield, User, Clock, CheckCircle, XCircle, Briefcase, Pencil } from 'lucide-react'
 import {
   getAdminWorkspaceDetail,
   updateWorkspaceSubscription,
@@ -25,6 +10,10 @@ import { CountBadge } from '@/components/admin/count-badge'
 import { cn } from '@/lib/utils'
 import { formatPrice } from '@/lib/utils'
 import { useHasRole } from '@/components/admin/require-role'
+import { filterClass, fieldClass } from '@/components/ui/input'
+import { Page, EmptyState, PageHeader } from '@/components/admin/page'
+import { Modal, PanelActions, PanelError } from '@/components/admin/panel'
+import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/_admin/workspaces/$workspaceId')({
   loader: ({ params }) =>
@@ -34,30 +23,28 @@ export const Route = createFileRoute('/_admin/workspaces/$workspaceId')({
 
 type DetailData = NonNullable<Awaited<ReturnType<typeof getAdminWorkspaceDetail>>>
 
+type SubscriptionForm = {
+  plan: NonNullable<Parameters<typeof updateWorkspaceSubscription>[0]['data']['subscriptionPlan']>
+  status: NonNullable<Parameters<typeof updateWorkspaceSubscription>[0]['data']['subscriptionStatus']>
+  maxSeats: string
+}
+
 function WorkspaceDetailPage() {
   const data = Route.useLoaderData() as DetailData
   const [ws, setWs] = useState(data.workspace)
-  const [saving, setSaving] = useState(false)
   const canEdit = useHasRole('admin')
 
-  const handleSubscriptionChange = async (
-    field: 'subscriptionPlan' | 'subscriptionStatus' | 'maxSeats',
-    value: string,
-  ) => {
-    setSaving(true)
-    try {
-      const payload: Parameters<typeof updateWorkspaceSubscription>[0]['data'] = {
+  const handleSubscriptionSave = async (changes: SubscriptionForm) => {
+    const maxSeats = changes.maxSeats ? Number(changes.maxSeats) : null
+    await updateWorkspaceSubscription({
+      data: {
         workspaceId: ws.id,
-      }
-      if (field === 'subscriptionPlan') payload.subscriptionPlan = value as NonNullable<typeof payload.subscriptionPlan>
-      if (field === 'subscriptionStatus') payload.subscriptionStatus = value as NonNullable<typeof payload.subscriptionStatus>
-      if (field === 'maxSeats') payload.maxSeats = value ? Number(value) : null
-
-      await updateWorkspaceSubscription({ data: payload })
-      setWs((prev) => ({ ...prev, [field]: value || null }))
-    } finally {
-      setSaving(false)
-    }
+        subscriptionPlan: changes.plan,
+        subscriptionStatus: changes.status,
+        maxSeats,
+      },
+    })
+    setWs((prev) => ({ ...prev, subscriptionPlan: changes.plan, subscriptionStatus: changes.status, maxSeats }))
   }
 
   const activeMembers = data.members.filter((m) => m.status === 'active')
@@ -65,38 +52,35 @@ function WorkspaceDetailPage() {
   const activeStoreProducts = data.storeProducts.filter((p) => !p.deletedAt && p.isActive)
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <Link
-          to="/workspaces"
-          className="mb-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="size-3" />
-          Back to Workspaces
-        </Link>
-        <div className="flex items-center gap-4">
-          {ws.logoUrl ? (
-            <img src={ws.logoUrl} alt="" className="size-12 rounded-xl object-cover ring-1 ring-border" />
-          ) : (
-            <div
-              className="flex size-12 items-center justify-center rounded-xl bg-muted ring-1 ring-border"
-              style={ws.brandColor ? { backgroundColor: ws.brandColor + '20' } : undefined}
-            >
-              <Building2 className="size-6 text-muted-foreground" />
-            </div>
-          )}
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">{ws.name}</h1>
-            <p className="text-sm text-muted-foreground">
-              /{ws.slug} &middot; Owner: {ws.ownerName || ws.ownerEmail}
-            </p>
-          </div>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        back={
+          <Link to="/workspaces" className="inline-flex items-center gap-1.5 hover:text-foreground">
+            <ArrowLeft className="size-3.5" />
+            Workspaces
+          </Link>
+        }
+        title={
+          <>
+            {ws.logoUrl ? (
+              <img src={ws.logoUrl} alt="" className="size-10 rounded-lg object-cover ring-1 ring-border" />
+            ) : (
+              <span
+                className="flex size-10 items-center justify-center rounded-lg bg-muted ring-1 ring-border"
+                style={ws.brandColor ? { backgroundColor: ws.brandColor + '20' } : undefined}
+              >
+                <Building2 className="size-5 text-muted-foreground" />
+              </span>
+            )}
+            {ws.name}
+          </>
+        }
+        description={`/${ws.slug} · Owner: ${ws.ownerName || ws.ownerEmail}`}
+      />
 
-      <div className="flex-1 px-8 py-6">
+      <div className="mt-6">
         <Tabs defaultValue="overview">
-          <TabsList className="mb-6 flex-wrap">
+          <TabsList variant="line">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="members">Members <CountBadge count={activeMembers.length} /></TabsTrigger>
             <TabsTrigger value="invitations">Invitations <CountBadge count={pendingInvites.length} /></TabsTrigger>
@@ -109,7 +93,7 @@ function WorkspaceDetailPage() {
           </TabsList>
 
           <TabsContent value="overview">
-            <OverviewTab ws={ws} memberCount={activeMembers.length} locked={saving || !canEdit} onSubscriptionChange={handleSubscriptionChange} />
+            <OverviewTab ws={ws} memberCount={activeMembers.length} canEdit={canEdit} onSubscriptionSave={handleSubscriptionSave} />
           </TabsContent>
 
           <TabsContent value="members">
@@ -145,15 +129,15 @@ function WorkspaceDetailPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </div>
+    </Page>
   )
 }
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between py-1.5">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="text-xs font-medium text-foreground">{value}</span>
+      <span className="text-caption text-muted-foreground">{label}</span>
+      <span className="text-caption font-medium text-foreground">{value}</span>
     </div>
   )
 }
@@ -161,7 +145,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-border bg-card p-5">
-      <h3 className="mb-3 text-sm font-semibold text-foreground">{title}</h3>
+      <h3 className="mb-3 text-body font-semibold text-foreground">{title}</h3>
       {children}
     </div>
   )
@@ -170,59 +154,109 @@ function SectionCard({ title, children }: { title: string; children: React.React
 function OverviewTab({
   ws,
   memberCount,
-  locked,
-  onSubscriptionChange,
+  canEdit,
+  onSubscriptionSave,
 }: {
   ws: DetailData['workspace']
   memberCount: number
-  locked: boolean
-  onSubscriptionChange: (field: 'subscriptionPlan' | 'subscriptionStatus' | 'maxSeats', value: string) => void
+  canEdit: boolean
+  onSubscriptionSave: (changes: SubscriptionForm) => Promise<void>
 }) {
+  const saved = (): SubscriptionForm => ({
+    plan: ws.subscriptionPlan ?? 'free',
+    status: ws.subscriptionStatus ?? 'active',
+    maxSeats: ws.maxSeats?.toString() ?? '',
+  })
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState(saved)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSave() {
+    setSaving(true)
+    setError('')
+    try {
+      await onSubscriptionSave(form)
+      setEditing(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the subscription')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <SectionCard title="Subscription & Seats">
-        <div className="space-y-3">
-          <label className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Plan</span>
-            <select
-              value={ws.subscriptionPlan ?? 'free'}
-              onChange={(e) => onSubscriptionChange('subscriptionPlan', e.target.value)}
-              disabled={locked}
-              className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground disabled:opacity-50"
-            >
-              <option value="free">Free</option>
-              <option value="basic">Basic</option>
-              <option value="premium">Premium</option>
-            </select>
-          </label>
-          <label className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Status</span>
-            <select
-              value={ws.subscriptionStatus ?? 'active'}
-              onChange={(e) => onSubscriptionChange('subscriptionStatus', e.target.value)}
-              disabled={locked}
-              className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground disabled:opacity-50"
-            >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="past_due">Past Due</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </label>
-          <label className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Max Seats</span>
-            <input
-              type="number"
-              min="0"
-              value={ws.maxSeats ?? ''}
-              onChange={(e) => onSubscriptionChange('maxSeats', e.target.value)}
-              disabled={locked}
-              placeholder="Unlimited"
-              className="w-24 rounded-md border border-border bg-background px-2 py-1 text-right text-xs text-foreground placeholder:text-muted-foreground disabled:opacity-50"
-            />
-          </label>
+        <div className="divide-y divide-border">
+          <InfoRow label="Plan" value={<span className="capitalize">{ws.subscriptionPlan ?? 'free'}</span>} />
+          <InfoRow label="Status" value={<span className="capitalize">{(ws.subscriptionStatus ?? 'active').replace('_', ' ')}</span>} />
+          <InfoRow label="Max seats" value={ws.maxSeats ?? 'Unlimited'} />
           <InfoRow label="Active members" value={`${memberCount}${ws.maxSeats ? ` / ${ws.maxSeats}` : ''}`} />
         </div>
+        {canEdit && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => {
+              setForm(saved())
+              setError('')
+              setEditing(true)
+            }}
+          >
+            <Pencil />
+            Edit subscription
+          </Button>
+        )}
+        <Modal
+          open={editing}
+          onClose={() => setEditing(false)}
+          busy={saving}
+          title="Edit subscription"
+          description={ws.name}
+          footer={<PanelActions onCancel={() => setEditing(false)} onSave={handleSave} saving={saving} />}
+        >
+          <PanelError>{error}</PanelError>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-1.5">
+              <span className="block font-medium text-foreground">Plan</span>
+              <select
+                value={form.plan}
+                onChange={(e) => setForm({ ...form, plan: e.target.value as SubscriptionForm['plan'] })}
+                className={fieldClass}
+              >
+                <option value="free">Free</option>
+                <option value="basic">Basic</option>
+                <option value="premium">Premium</option>
+              </select>
+            </label>
+            <label className="space-y-1.5">
+              <span className="block font-medium text-foreground">Status</span>
+              <select
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value as SubscriptionForm['status'] })}
+                className={fieldClass}
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="past_due">Past due</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </label>
+            <label className="space-y-1.5 sm:col-span-2">
+              <span className="block font-medium text-foreground">Max seats</span>
+              <input
+                type="number"
+                min="0"
+                value={form.maxSeats}
+                onChange={(e) => setForm({ ...form, maxSeats: e.target.value })}
+                placeholder="Unlimited"
+                className={fieldClass}
+              />
+            </label>
+          </div>
+        </Modal>
       </SectionCard>
 
       <SectionCard title="Workspace Info">
@@ -308,32 +342,32 @@ function MembersTab({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search members..."
-            className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={fieldClass}
           />
         </div>
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          className="h-9 rounded-lg border border-border bg-background px-3 text-sm text-foreground"
+          className={filterClass}
         >
           <option value="all">All roles</option>
           <option value="workspace_admin">Admin</option>
           <option value="manager">Manager</option>
           <option value="member">Member</option>
         </select>
-        <span className="text-xs text-muted-foreground">{filtered.length} members</span>
+        <span className="text-caption text-muted-foreground">{filtered.length} members</span>
       </div>
 
       <div className="rounded-lg border border-border bg-card">
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-border text-left">
-              <th className="px-4 py-2.5 font-medium text-muted-foreground">Member</th>
-              <th className="hidden px-4 py-2.5 font-medium text-muted-foreground md:table-cell">Role</th>
-              <th className="hidden px-4 py-2.5 font-medium text-muted-foreground lg:table-cell">Department</th>
-              <th className="hidden px-4 py-2.5 font-medium text-muted-foreground lg:table-cell">Points</th>
-              <th className="hidden px-4 py-2.5 font-medium text-muted-foreground xl:table-cell">Budget Used</th>
-              <th className="px-4 py-2.5 font-medium text-muted-foreground">Status</th>
+            <tr className="border-b border-border bg-muted/40 text-left">
+              <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Member</th>
+              <th className="hidden md:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Role</th>
+              <th className="hidden lg:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Department</th>
+              <th className="hidden lg:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Points</th>
+              <th className="hidden xl:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Budget Used</th>
+              <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -349,20 +383,20 @@ function MembersTab({
                       </div>
                     )}
                     <div>
-                      <p className="text-sm font-medium text-foreground">{m.userName || '—'}</p>
-                      <p className="text-xs text-muted-foreground">{m.userEmail}</p>
+                      <p className="text-body font-medium text-foreground">{m.userName || '—'}</p>
+                      <p className="text-caption text-muted-foreground">{m.userEmail}</p>
                     </div>
                   </div>
                 </td>
                 <td className="hidden px-4 py-2.5 md:table-cell">
                   <RoleBadge role={m.role ?? 'member'} />
                 </td>
-                <td className="hidden px-4 py-2.5 text-xs text-muted-foreground lg:table-cell">
+                <td className="hidden px-4 py-2.5 text-caption text-muted-foreground lg:table-cell">
                   {m.department || '—'}
-                  {m.jobTitle && <span className="block text-[11px] text-muted-foreground/60">{m.jobTitle}</span>}
+                  {m.jobTitle && <span className="block text-micro text-muted-foreground/60">{m.jobTitle}</span>}
                 </td>
                 <td className="hidden px-4 py-2.5 lg:table-cell">
-                  <div className="text-xs tabular-nums">
+                  <div className="text-caption tabular-nums">
                     <span className="text-foreground">{m.pointsRedeemableBalance ?? 0}</span>
                     <span className="text-muted-foreground"> redeem</span>
                     <span className="mx-1 text-muted-foreground/40">|</span>
@@ -370,13 +404,13 @@ function MembersTab({
                     <span className="text-muted-foreground"> allow</span>
                   </div>
                 </td>
-                <td className="hidden px-4 py-2.5 text-xs tabular-nums text-muted-foreground xl:table-cell">
+                <td className="hidden px-4 py-2.5 text-caption tabular-nums text-muted-foreground xl:table-cell">
                   {formatPrice(m.giftBudgetUsed ?? '0', currencyCode)}
                 </td>
                 <td className="px-4 py-2.5">
                   <span className={cn(
-                    'rounded-full px-2 py-0.5 text-[10px] font-medium',
-                    m.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600',
+                    'rounded-full px-2 py-0.5 text-micro font-medium',
+                    m.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-muted text-muted-foreground',
                   )}>
                     {m.status}
                   </span>
@@ -386,7 +420,7 @@ function MembersTab({
           </tbody>
         </table>
         {filtered.length === 0 && (
-          <div className="py-8 text-center text-sm text-muted-foreground">No members found.</div>
+          <div className="py-8 text-center text-body text-muted-foreground">No members found.</div>
         )}
       </div>
     </div>
@@ -395,9 +429,9 @@ function MembersTab({
 
 function RoleBadge({ role }: { role: string }) {
   const styles: Record<string, string> = {
-    workspace_admin: 'bg-purple-100 text-purple-700',
-    manager: 'bg-blue-100 text-blue-700',
-    member: 'bg-gray-100 text-gray-600',
+    workspace_admin: 'bg-contributor-soft text-contributor-strong',
+    manager: 'bg-info-soft text-info-strong',
+    member: 'bg-muted text-muted-foreground',
   }
   const icons: Record<string, typeof Shield> = {
     workspace_admin: Crown,
@@ -406,7 +440,7 @@ function RoleBadge({ role }: { role: string }) {
   }
   const Icon = icons[role] ?? User
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold', styles[role] ?? 'bg-gray-100 text-gray-600')}>
+    <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-micro font-semibold', styles[role] ?? 'bg-muted text-muted-foreground')}>
       <Icon className="size-3" />
       {role.replace('_', ' ')}
     </span>
@@ -415,22 +449,22 @@ function RoleBadge({ role }: { role: string }) {
 
 function InvitationsTab({ invitations }: { invitations: DetailData['invitations'] }) {
   const statusColors: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-700',
-    accepted: 'bg-green-100 text-green-700',
-    declined: 'bg-red-100 text-red-700',
-    expired: 'bg-gray-100 text-gray-600',
+    pending: 'bg-warning-soft text-warning-strong',
+    accepted: 'bg-success-soft text-success-strong',
+    declined: 'bg-destructive-soft text-destructive-strong',
+    expired: 'bg-muted text-muted-foreground',
   }
 
   return (
     <div className="rounded-lg border border-border bg-card">
-      <table className="w-full text-sm">
+      <table className="w-full text-body">
         <thead>
-          <tr className="border-b border-border text-left">
-            <th className="px-4 py-2.5 font-medium text-muted-foreground">Email</th>
-            <th className="px-4 py-2.5 font-medium text-muted-foreground">Role</th>
-            <th className="px-4 py-2.5 font-medium text-muted-foreground">Status</th>
-            <th className="hidden px-4 py-2.5 font-medium text-muted-foreground md:table-cell">Invited By</th>
-            <th className="hidden px-4 py-2.5 font-medium text-muted-foreground lg:table-cell">Expires</th>
+          <tr className="border-b border-border bg-muted/40 text-left">
+            <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Email</th>
+            <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Role</th>
+            <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Status</th>
+            <th className="hidden md:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Invited By</th>
+            <th className="hidden lg:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Expires</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -439,29 +473,29 @@ function InvitationsTab({ invitations }: { invitations: DetailData['invitations'
               <td className="px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <Mail className="size-3.5 text-muted-foreground" />
-                  <span className="text-sm text-foreground">{inv.email}</span>
+                  <span className="text-body text-foreground">{inv.email}</span>
                 </div>
               </td>
               <td className="px-4 py-2.5">
                 <RoleBadge role={inv.role ?? 'member'} />
               </td>
               <td className="px-4 py-2.5">
-                <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', statusColors[inv.status ?? ''] ?? 'bg-gray-100 text-gray-600')}>
+                <span className={cn('rounded-full px-2 py-0.5 text-micro font-medium', statusColors[inv.status ?? ''] ?? 'bg-muted text-muted-foreground')}>
                   {inv.status}
                 </span>
               </td>
-              <td className="hidden px-4 py-2.5 text-xs text-muted-foreground md:table-cell">
+              <td className="hidden px-4 py-2.5 text-caption text-muted-foreground md:table-cell">
                 {inv.invitedByName || '—'}
               </td>
-              <td className="hidden px-4 py-2.5 text-xs tabular-nums text-muted-foreground lg:table-cell">
-                {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString() : '—'}
+              <td className="hidden px-4 py-2.5 text-caption tabular-nums text-muted-foreground lg:table-cell">
+                {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString('en-US') : '—'}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {invitations.length === 0 && (
-        <div className="py-8 text-center text-sm text-muted-foreground">No invitations.</div>
+        <div className="py-8 text-center text-body text-muted-foreground">No invitations.</div>
       )}
     </div>
   )
@@ -484,28 +518,28 @@ function BudgetTab({
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SectionCard title="Total Budget">
-          <p className="text-2xl font-semibold tabular-nums text-foreground">
+          <p className="text-title-lg tabular-nums text-foreground">
             {formatPrice(ws.giftBudgetTotal ?? '0', currency)}
           </p>
         </SectionCard>
         <SectionCard title="Remaining">
-          <p className="text-2xl font-semibold tabular-nums text-foreground">
+          <p className="text-title-lg tabular-nums text-foreground">
             {formatPrice(ws.giftBudgetRemaining ?? '0', currency)}
           </p>
           {Number(ws.giftBudgetTotal) > 0 && (
             <div className="mt-2">
               <div className="h-2 rounded-full bg-muted">
                 <div
-                  className={cn('h-2 rounded-full', usagePercent > 80 ? 'bg-red-500' : usagePercent > 50 ? 'bg-amber-500' : 'bg-green-500')}
+                  className={cn('h-2 rounded-full', usagePercent > 80 ? 'bg-destructive' : usagePercent > 50 ? 'bg-warning' : 'bg-success')}
                   style={{ width: `${Math.min(usagePercent, 100)}%` }}
                 />
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">{usagePercent}% used</p>
+              <p className="mt-1 text-micro text-muted-foreground">{usagePercent}% used</p>
             </div>
           )}
         </SectionCard>
         <SectionCard title="Config">
-          <div className="divide-y divide-border text-xs">
+          <div className="divide-y divide-border text-caption">
             <InfoRow label="Per employee" value={ws.giftBudgetPerEmployee ? formatPrice(ws.giftBudgetPerEmployee, currency) : 'Not set'} />
             <InfoRow label="Period" value={ws.giftBudgetPeriod ?? 'Not set'} />
           </div>
@@ -514,15 +548,15 @@ function BudgetTab({
 
       <SectionCard title="Usage History">
         {budgetUsage.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No budget usage recorded.</p>
+          <p className="text-body text-muted-foreground">No budget usage recorded.</p>
         ) : (
           <div className="rounded-lg border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-2 font-medium text-muted-foreground">User</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Period</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Amount Used</th>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">User</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Period</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Amount Used</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -571,19 +605,19 @@ function PointsTab({
 
         <SectionCard title="Company Values">
           {values.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No values defined.</p>
+            <p className="text-body text-muted-foreground">No values defined.</p>
           ) : (
             <div className="space-y-2">
               {values.map((v) => (
                 <div key={v.id} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
-                  {v.emoji && <span className="text-lg">{v.emoji}</span>}
+                  {v.emoji && <span className="text-title-sm">{v.emoji}</span>}
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-foreground">{v.name}</p>
-                    {v.description && <p className="text-xs text-muted-foreground">{v.description}</p>}
+                    <p className="text-body font-medium text-foreground">{v.name}</p>
+                    {v.description && <p className="text-caption text-muted-foreground">{v.description}</p>}
                   </div>
                   {v.color && <span className="inline-block size-3 rounded-full border border-border" style={{ backgroundColor: v.color }} />}
                   {!v.isActive && (
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600">Inactive</span>
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-micro text-muted-foreground">Inactive</span>
                   )}
                 </div>
               ))}
@@ -594,17 +628,17 @@ function PointsTab({
 
       <SectionCard title="Recent Transactions">
         {recentTx.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No transactions yet.</p>
+          <p className="text-body text-muted-foreground">No transactions yet.</p>
         ) : (
           <div className="rounded-lg border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Member</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Type</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Points</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Balance</th>
-                  <th className="hidden px-4 py-2 font-medium text-muted-foreground md:table-cell">Date</th>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Member</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Type</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Points</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Balance</th>
+                  <th className="hidden md:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -612,16 +646,16 @@ function PointsTab({
                   <tr key={tx.id} className="hover:bg-muted/40">
                     <td className="px-4 py-2 text-foreground">{tx.memberName || '—'}</td>
                     <td className="px-4 py-2">
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-micro font-medium text-muted-foreground">
                         {tx.type?.replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td className={cn('px-4 py-2 font-medium tabular-nums', tx.points > 0 ? 'text-green-700' : 'text-red-700')}>
+                    <td className={cn('px-4 py-2 font-medium tabular-nums', tx.points > 0 ? 'text-success-strong' : 'text-destructive-strong')}>
                       {tx.points > 0 ? '+' : ''}{tx.points}
                     </td>
-                    <td className="px-4 py-2 text-xs text-muted-foreground">{tx.balanceType}</td>
-                    <td className="hidden px-4 py-2 text-xs tabular-nums text-muted-foreground md:table-cell">
-                      {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString() : '—'}
+                    <td className="px-4 py-2 text-caption text-muted-foreground">{tx.balanceType}</td>
+                    <td className="hidden px-4 py-2 text-caption tabular-nums text-muted-foreground md:table-cell">
+                      {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString('en-US') : '—'}
                     </td>
                   </tr>
                 ))}
@@ -642,18 +676,18 @@ function StoreTab({
   redemptions: DetailData['redemptions']
 }) {
   const statusColors: Record<string, string> = {
-    pending_approval: 'bg-amber-100 text-amber-700',
-    approved: 'bg-blue-100 text-blue-700',
-    fulfilled: 'bg-green-100 text-green-700',
-    rejected: 'bg-red-100 text-red-700',
-    cancelled: 'bg-gray-100 text-gray-600',
+    pending_approval: 'bg-warning-soft text-warning-strong',
+    approved: 'bg-info-soft text-info-strong',
+    fulfilled: 'bg-success-soft text-success-strong',
+    rejected: 'bg-destructive-soft text-destructive-strong',
+    cancelled: 'bg-muted text-muted-foreground',
   }
 
   return (
     <div className="space-y-6">
       <SectionCard title="Store Products">
         {products.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No store products.</p>
+          <p className="text-body text-muted-foreground">No store products.</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {products.map((p) => (
@@ -661,17 +695,17 @@ function StoreTab({
                 {p.imageUrl && (
                   <img src={p.imageUrl} alt="" className="mb-3 h-24 w-full rounded-lg object-cover" />
                 )}
-                <p className="text-sm font-medium text-foreground">{p.name}</p>
-                {p.category && <p className="text-xs text-muted-foreground">{p.category}</p>}
+                <p className="text-body font-medium text-foreground">{p.name}</p>
+                {p.category && <p className="text-caption text-muted-foreground">{p.category}</p>}
                 <div className="mt-2 flex items-center justify-between">
-                  <span className="text-sm font-semibold tabular-nums text-foreground">{p.pointsPrice} pts</span>
+                  <span className="text-body font-semibold tabular-nums text-foreground">{p.pointsPrice} pts</span>
                   <div className="flex items-center gap-1.5">
                     {p.stockQuantity !== null && (
-                      <span className="text-xs tabular-nums text-muted-foreground">Stock: {p.stockQuantity}</span>
+                      <span className="text-caption tabular-nums text-muted-foreground">Stock: {p.stockQuantity}</span>
                     )}
                     <span className={cn(
-                      'rounded-full px-2 py-0.5 text-[10px] font-medium',
-                      p.isActive && !p.deletedAt ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600',
+                      'rounded-full px-2 py-0.5 text-micro font-medium',
+                      p.isActive && !p.deletedAt ? 'bg-success-soft text-success-strong' : 'bg-muted text-muted-foreground',
                     )}>
                       {p.deletedAt ? 'Deleted' : p.isActive ? 'Active' : 'Inactive'}
                     </span>
@@ -685,16 +719,16 @@ function StoreTab({
 
       <SectionCard title="Recent Redemptions">
         {redemptions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No redemptions yet.</p>
+          <p className="text-body text-muted-foreground">No redemptions yet.</p>
         ) : (
           <div className="rounded-lg border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Member</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Points</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Status</th>
-                  <th className="hidden px-4 py-2 font-medium text-muted-foreground md:table-cell">Date</th>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Member</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Points</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Status</th>
+                  <th className="hidden md:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -703,12 +737,12 @@ function StoreTab({
                     <td className="px-4 py-2 text-foreground">{r.memberName || '—'}</td>
                     <td className="px-4 py-2 font-medium tabular-nums text-foreground">{r.pointsSpent} pts</td>
                     <td className="px-4 py-2">
-                      <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', statusColors[r.status ?? ''] ?? 'bg-gray-100 text-gray-600')}>
+                      <span className={cn('rounded-full px-2 py-0.5 text-micro font-medium', statusColors[r.status ?? ''] ?? 'bg-muted text-muted-foreground')}>
                         {r.status?.replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td className="hidden px-4 py-2 text-xs tabular-nums text-muted-foreground md:table-cell">
-                      {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '—'}
+                    <td className="hidden px-4 py-2 text-caption tabular-nums text-muted-foreground md:table-cell">
+                      {r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-US') : '—'}
                     </td>
                   </tr>
                 ))}
@@ -736,11 +770,11 @@ function MilestonesTab({
     skipped: XCircle,
   }
   const statusColors: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-700',
-    auto_posted: 'bg-green-100 text-green-700',
-    notified: 'bg-blue-100 text-blue-700',
-    completed: 'bg-green-100 text-green-700',
-    skipped: 'bg-gray-100 text-gray-600',
+    pending: 'bg-warning-soft text-warning-strong',
+    auto_posted: 'bg-success-soft text-success-strong',
+    notified: 'bg-info-soft text-info-strong',
+    completed: 'bg-success-soft text-success-strong',
+    skipped: 'bg-muted text-muted-foreground',
   }
 
   return (
@@ -755,17 +789,17 @@ function MilestonesTab({
 
       <SectionCard title="Milestone Events">
         {milestones.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No milestone events.</p>
+          <p className="text-body text-muted-foreground">No milestone events.</p>
         ) : (
           <div className="rounded-lg border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Member</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Type</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Date</th>
-                  <th className="hidden px-4 py-2 font-medium text-muted-foreground md:table-cell">Years</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Status</th>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Member</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Type</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Date</th>
+                  <th className="hidden md:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Years</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -775,19 +809,19 @@ function MilestonesTab({
                     <tr key={m.id} className="hover:bg-muted/40">
                       <td className="px-4 py-2 text-foreground">{m.memberName || '—'}</td>
                       <td className="px-4 py-2">
-                        <span className="flex items-center gap-1.5 text-xs">
+                        <span className="flex items-center gap-1.5 text-caption">
                           {m.type === 'birthday' ? <Calendar className="size-3" /> : <Briefcase className="size-3" />}
                           {m.type?.replace('_', ' ')}
                         </span>
                       </td>
-                      <td className="px-4 py-2 text-xs tabular-nums text-muted-foreground">
-                        {m.eventDate ? new Date(m.eventDate).toLocaleDateString() : '—'}
+                      <td className="px-4 py-2 text-caption tabular-nums text-muted-foreground">
+                        {m.eventDate ? new Date(m.eventDate).toLocaleDateString('en-US') : '—'}
                       </td>
-                      <td className="hidden px-4 py-2 text-xs tabular-nums text-muted-foreground md:table-cell">
+                      <td className="hidden px-4 py-2 text-caption tabular-nums text-muted-foreground md:table-cell">
                         {m.yearsOfService ?? '—'}
                       </td>
                       <td className="px-4 py-2">
-                        <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium', statusColors[m.status ?? ''] ?? 'bg-gray-100 text-gray-600')}>
+                        <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-micro font-medium', statusColors[m.status ?? ''] ?? 'bg-muted text-muted-foreground')}>
                           <Icon className="size-3" />
                           {m.status?.replace('_', ' ')}
                         </span>
@@ -814,29 +848,26 @@ function IntegrationsTab({ integrations }: { integrations: DetailData['integrati
   return (
     <div>
       {integrations.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-          <Plug className="size-8 text-muted-foreground/40" />
-          <p className="mt-3 text-sm text-muted-foreground">No integrations connected.</p>
-        </div>
+        <EmptyState icon={Plug} title="No integrations connected" />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {integrations.map((intg) => (
             <div key={intg.id} className="rounded-xl border border-border bg-card p-5">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-foreground">
+                <h3 className="text-body font-semibold text-foreground">
                   {typeIcons[intg.type ?? ''] ?? intg.type}
                 </h3>
                 <span className={cn(
-                  'rounded-full px-2 py-0.5 text-[10px] font-medium',
-                  intg.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600',
+                  'rounded-full px-2 py-0.5 text-micro font-medium',
+                  intg.isActive ? 'bg-success-soft text-success-strong' : 'bg-muted text-muted-foreground',
                 )}>
                   {intg.isActive ? 'Active' : 'Inactive'}
                 </span>
               </div>
-              <div className="mt-3 divide-y divide-border text-xs">
+              <div className="mt-3 divide-y divide-border text-caption">
                 {intg.externalTeamId && <InfoRow label="Team ID" value={intg.externalTeamId} />}
                 <InfoRow label="Connected by" value={intg.connectedByName || '—'} />
-                <InfoRow label="Connected" value={intg.createdAt ? new Date(intg.createdAt).toLocaleDateString() : '—'} />
+                <InfoRow label="Connected" value={intg.createdAt ? new Date(intg.createdAt).toLocaleDateString('en-US') : '—'} />
               </div>
             </div>
           ))}
@@ -854,10 +885,10 @@ function DonationsTab({
   donations: DetailData['donations']
 }) {
   const statusColors: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-700',
-    completed: 'bg-green-100 text-green-700',
-    failed: 'bg-red-100 text-red-700',
-    refunded: 'bg-gray-100 text-gray-600',
+    pending: 'bg-warning-soft text-warning-strong',
+    completed: 'bg-success-soft text-success-strong',
+    failed: 'bg-destructive-soft text-destructive-strong',
+    refunded: 'bg-muted text-muted-foreground',
   }
 
   const charityMap = new Map(charitiesList.map((c) => [c.id, c]))
@@ -866,7 +897,7 @@ function DonationsTab({
     <div className="space-y-6">
       <SectionCard title="Linked Charities">
         {charitiesList.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No charities linked.</p>
+          <p className="text-body text-muted-foreground">No charities linked.</p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {charitiesList.map((c) => (
@@ -879,12 +910,12 @@ function DonationsTab({
                   </div>
                 )}
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-foreground">{c.name}</p>
-                  {c.countryCode && <p className="text-xs text-muted-foreground">{c.countryCode}</p>}
+                  <p className="text-body font-medium text-foreground">{c.name}</p>
+                  {c.countryCode && <p className="text-caption text-muted-foreground">{c.countryCode}</p>}
                 </div>
                 <span className={cn(
-                  'rounded-full px-2 py-0.5 text-[10px] font-medium',
-                  c.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600',
+                  'rounded-full px-2 py-0.5 text-micro font-medium',
+                  c.isActive ? 'bg-success-soft text-success-strong' : 'bg-muted text-muted-foreground',
                 )}>
                   {c.isActive ? 'Active' : 'Inactive'}
                 </span>
@@ -896,17 +927,17 @@ function DonationsTab({
 
       <SectionCard title="Recent Donations">
         {donationsList.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No donations yet.</p>
+          <p className="text-body text-muted-foreground">No donations yet.</p>
         ) : (
           <div className="rounded-lg border border-border">
-            <table className="w-full text-sm">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Donor</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Charity</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Amount</th>
-                  <th className="px-4 py-2 font-medium text-muted-foreground">Status</th>
-                  <th className="hidden px-4 py-2 font-medium text-muted-foreground md:table-cell">Date</th>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Donor</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Charity</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Amount</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Status</th>
+                  <th className="hidden md:table-cell px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -920,12 +951,12 @@ function DonationsTab({
                       {formatPrice(d.amount, d.currencyCode)}
                     </td>
                     <td className="px-4 py-2">
-                      <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', statusColors[d.status ?? ''] ?? 'bg-gray-100 text-gray-600')}>
+                      <span className={cn('rounded-full px-2 py-0.5 text-micro font-medium', statusColors[d.status ?? ''] ?? 'bg-muted text-muted-foreground')}>
                         {d.status}
                       </span>
                     </td>
-                    <td className="hidden px-4 py-2 text-xs tabular-nums text-muted-foreground md:table-cell">
-                      {d.createdAt ? new Date(d.createdAt).toLocaleDateString() : '—'}
+                    <td className="hidden px-4 py-2 text-caption tabular-nums text-muted-foreground md:table-cell">
+                      {d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-US') : '—'}
                     </td>
                   </tr>
                 ))}

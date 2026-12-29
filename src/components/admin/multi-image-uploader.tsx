@@ -154,10 +154,10 @@ export function MultiImageUploader({ folder, onComplete, onCancel }: MultiImageU
           <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
             <Upload className="size-8 text-muted-foreground" />
             <div>
-              <p className="text-sm font-medium text-foreground">
+              <p className="text-body font-medium text-foreground">
                 Drop images here or click to browse
               </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-0.5 text-caption text-muted-foreground">
                 JPG, PNG, WebP, GIF, SVG · 10 MB each
               </p>
             </div>
@@ -182,14 +182,14 @@ export function MultiImageUploader({ folder, onComplete, onCancel }: MultiImageU
                     </div>
                   )}
                   {entry.status === 'done' && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-emerald-500/20">
-                      <CheckCircle className="size-4 text-emerald-600" />
+                    <div className="absolute inset-0 flex items-center justify-center bg-success/20">
+                      <CheckCircle className="size-4 text-success-strong" />
                     </div>
                   )}
                   {entry.status === 'error' && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-destructive/20 p-1">
                       <AlertCircle className="size-3.5 shrink-0 text-destructive" />
-                      <p className="line-clamp-2 text-center text-[9px] leading-tight text-destructive">
+                      <p className="line-clamp-2 text-center text-micro leading-tight text-destructive">
                         {entry.error}
                       </p>
                     </div>
@@ -219,15 +219,15 @@ export function MultiImageUploader({ folder, onComplete, onCancel }: MultiImageU
                   className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-border text-muted-foreground transition-colors hover:bg-muted/40"
                 >
                   <Upload className="size-4" />
-                  <span className="text-[10px]">Add more</span>
+                  <span className="text-micro">Add more</span>
                 </button>
               )}
             </div>
 
             {(doneCount > 0 || errorCount > 0) && !isUploading && (
-              <p className="mt-2.5 text-xs">
+              <p className="mt-2.5 text-caption">
                 {doneCount > 0 && (
-                  <span className="text-emerald-600">{doneCount} uploaded</span>
+                  <span className="text-success-strong">{doneCount} uploaded</span>
                 )}
                 {doneCount > 0 && errorCount > 0 && (
                   <span className="text-muted-foreground">, </span>
@@ -261,7 +261,7 @@ export function MultiImageUploader({ folder, onComplete, onCancel }: MultiImageU
         <div className="flex items-center gap-2">
           {allUploaded && partialResults.length === 0 && errorCount > 0 && (
             <>
-              <span className="text-xs text-destructive">All uploads failed — check console</span>
+              <span className="text-caption text-destructive">All uploads failed — check console</span>
               <Button
                 size="sm"
                 variant="outline"
@@ -279,7 +279,7 @@ export function MultiImageUploader({ folder, onComplete, onCancel }: MultiImageU
           )}
 
           {pendingCount > 0 && (
-            <Button size="sm" onClick={handleUpload} disabled={isUploading}>
+            <Button variant="brand" size="sm" onClick={handleUpload} disabled={isUploading}>
               {isUploading ? (
                 <>
                   <Loader2 className="mr-1.5 size-3.5 animate-spin" />
@@ -292,7 +292,7 @@ export function MultiImageUploader({ folder, onComplete, onCancel }: MultiImageU
           )}
 
           {allUploaded && partialResults.length > 0 && (
-            <Button size="sm" onClick={() => onComplete(partialResults)}>
+            <Button variant="brand" size="sm" onClick={() => onComplete(partialResults)}>
               Save {partialResults.length}{' '}
               {partialResults.length === 1 ? 'item' : 'items'}
               {hasErrors && errorCount > 0 && ` (${errorCount} failed)`}

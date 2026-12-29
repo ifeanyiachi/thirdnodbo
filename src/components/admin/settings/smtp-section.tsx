@@ -18,9 +18,10 @@ import {
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { withCode } from '@/components/admin/confirm-code'
+import { fieldClass } from '@/components/ui/input'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 type SmtpForm = {
   host: string
@@ -151,28 +152,28 @@ export function SmtpSection({
         className={cn(
           'flex items-center gap-3 rounded-xl border px-5 py-4',
           hasDbConfig
-            ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30'
+            ? 'border-success/30 bg-success-soft'
             : hasEnvFallback
-              ? 'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/30'
-              : 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30',
+              ? 'border-info/30 bg-info-soft'
+              : 'border-warning/30 bg-warning-soft',
         )}
       >
         {hasDbConfig ? (
-          <Server className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <Server className="size-5 shrink-0 text-success-strong" />
         ) : hasEnvFallback ? (
-          <Cloud className="size-5 shrink-0 text-blue-600 dark:text-blue-400" />
+          <Cloud className="size-5 shrink-0 text-info-strong" />
         ) : (
-          <CircleAlert className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <CircleAlert className="size-5 shrink-0 text-warning-strong" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">
+          <p className="text-body font-medium text-foreground">
             {hasDbConfig
               ? 'Custom SMTP configured'
               : hasEnvFallback
                 ? 'Using AWS SES (environment)'
                 : 'No email delivery configured'}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-caption text-muted-foreground">
             {hasDbConfig
               ? `${initialConfig!.host}:${initialConfig!.port}`
               : hasEnvFallback
@@ -184,12 +185,12 @@ export function SmtpSection({
 
       {/* SMTP Form */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-4 text-sm font-semibold text-foreground">
+        <h3 className="mb-4 text-body font-semibold text-foreground">
           SMTP Configuration
         </h3>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label htmlFor="smtp-host" className="text-sm font-medium text-foreground">Host</label>
+            <label htmlFor="smtp-host" className="block text-body font-medium text-foreground">Host</label>
             <input
               type="text"
               id="smtp-host"
@@ -200,7 +201,7 @@ export function SmtpSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="smtp-port" className="text-sm font-medium text-foreground">Port</label>
+            <label htmlFor="smtp-port" className="block text-body font-medium text-foreground">Port</label>
             <input
               type="number"
               id="smtp-port"
@@ -211,7 +212,7 @@ export function SmtpSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="smtp-username" className="text-sm font-medium text-foreground">Username</label>
+            <label htmlFor="smtp-username" className="block text-body font-medium text-foreground">Username</label>
             <input
               type="text"
               id="smtp-username"
@@ -222,7 +223,7 @@ export function SmtpSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="smtp-password" className="text-sm font-medium text-foreground">Password</label>
+            <label htmlFor="smtp-password" className="block text-body font-medium text-foreground">Password</label>
             <input
               type="password"
               id="smtp-password"
@@ -233,13 +234,13 @@ export function SmtpSection({
               className={inputClass}
             />
             {needsPassword && (
-              <p id="smtp-password-hint" className="text-xs text-destructive">
+              <p id="smtp-password-hint" className="text-caption text-destructive">
                 Enter the password again to change the host, port, username or encryption.
               </p>
             )}
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="smtp-from-email" className="text-sm font-medium text-foreground">From Email</label>
+            <label htmlFor="smtp-from-email" className="block text-body font-medium text-foreground">From Email</label>
             <input
               type="email"
               id="smtp-from-email"
@@ -250,7 +251,7 @@ export function SmtpSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="smtp-from-name" className="text-sm font-medium text-foreground">From Name</label>
+            <label htmlFor="smtp-from-name" className="block text-body font-medium text-foreground">From Name</label>
             <input
               type="text"
               id="smtp-from-name"
@@ -261,14 +262,14 @@ export function SmtpSection({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="smtp-encryption" className="text-sm font-medium text-foreground">Encryption</label>
+            <label htmlFor="smtp-encryption" className="block text-body font-medium text-foreground">Encryption</label>
             <select
               id="smtp-encryption"
               value={form.encryption}
               onChange={(e) =>
                 setForm({ ...form, encryption: e.target.value as SmtpForm['encryption'] })
               }
-              className="h-8 w-full border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+              className={fieldClass}
             >
               <option value="tls">TLS (recommended)</option>
               <option value="ssl">SSL</option>
@@ -277,7 +278,7 @@ export function SmtpSection({
         </div>
 
         <div className="mt-5 flex items-center gap-2">
-          <Button onClick={handleSave} disabled={isPending || needsPassword || !form.host.trim() || !form.fromEmail.trim()}>
+          <Button variant="brand" onClick={handleSave} disabled={isPending || needsPassword || !form.host.trim() || !form.fromEmail.trim()}>
             {isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {isPending ? 'Saving...' : 'Save Configuration'}
           </Button>
@@ -289,7 +290,7 @@ export function SmtpSection({
           )}
           {confirmDelete && (
             <div className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-1.5">
-              <p className="text-xs text-destructive">Remove SMTP config?</p>
+              <p className="text-caption text-destructive">Remove SMTP config?</p>
               <Button size="xs" variant="destructive" onClick={handleDelete} disabled={isPending}>
                 Yes
               </Button>
@@ -301,7 +302,7 @@ export function SmtpSection({
         </div>
 
         {saveResult && (
-          <p className={cn('mt-3 text-xs', saveResult.ok ? 'text-emerald-600' : 'text-destructive')}>
+          <p className={cn('mt-3 text-caption', saveResult.ok ? 'text-success-strong' : 'text-destructive')}>
             {saveResult.ok ? 'Configuration saved successfully.' : saveResult.error}
           </p>
         )}
@@ -309,10 +310,10 @@ export function SmtpSection({
 
       {/* Test Email */}
       <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-4 text-sm font-semibold text-foreground">
+        <h3 className="mb-4 text-body font-semibold text-foreground">
           Send Test Email
         </h3>
-        <p className="mb-3 text-xs text-muted-foreground">
+        <p className="mb-3 text-caption text-muted-foreground">
           Sends a test email to your own address.
         </p>
         <Button
@@ -326,8 +327,8 @@ export function SmtpSection({
         {testResult && (
           <div
             className={cn(
-              'mt-3 flex items-center gap-2 text-xs',
-              testResult.ok ? 'text-emerald-600' : 'text-destructive',
+              'mt-3 flex items-center gap-2 text-caption',
+              testResult.ok ? 'text-success-strong' : 'text-destructive',
             )}
           >
             {testResult.ok ? (

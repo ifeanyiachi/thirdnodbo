@@ -1,22 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useCallback } from 'react'
-import {
-  AlertTriangle,
-  CheckCircle,
-  XCircle,
-  EyeOff,
-  Trash2,
-  Ban,
-  MessageCircle,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react'
+import { AlertTriangle, CheckCircle, XCircle, EyeOff, Trash2, Ban, MessageCircle } from 'lucide-react'
 import {
   getFlaggedNods,
   reviewFlagReport,
 } from '@/lib/admin-moderation.functions'
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/ui/sonner'
+import { textareaFieldClass } from '@/components/ui/input'
+import { Page, PageHeader, EmptyState, DataTable, THead, Th, TBody, Td, OpenRow, OpenCell } from '@/components/admin/page'
+import { SidePanel } from '@/components/admin/panel'
+import { chipVariants } from '@/components/ui/chip'
 
 export const Route = createFileRoute('/_admin/moderation')({
   loader: () => getFlaggedNods({ data: {} }),
@@ -32,7 +26,7 @@ function ModerationPage() {
   const [total, setTotal] = useState(initialData.total)
   const [statusFilter, setStatusFilter] = useState('pending')
   const [loading, setLoading] = useState(false)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
 
   const fetchFlags = useCallback(
     async (status?: string) => {
@@ -63,90 +57,91 @@ function ModerationPage() {
     await reviewFlagReport({ data: { flagId, action, actionNote } })
     setFlags((prev) => prev.filter((f) => f.id !== flagId))
     setTotal((prev: number) => Math.max(0, prev - 1))
-    setExpandedId(null)
+    setOpenId(null)
   }
 
-  const pendingCount = flags.filter((f) => f.status === 'pending').length
+  const openFlag = flags.find((f) => f.id === openId)
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto px-8 pb-8 pt-7">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">Moderation</h1>
-          {pendingCount > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium tabular-nums text-amber-700">
-              {pendingCount} pending
-            </span>
-          )}
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
-            {total} total
-          </span>
-        </div>
-      </div>
+    <Page>
+      <PageHeader title="Moderation" count={total} description="Nods people have reported" />
 
-      <div className="mt-5 flex items-center gap-1 self-start rounded-lg border border-border bg-background p-0.5">
+      <div role="group" aria-label="Show" className="mt-5 flex flex-wrap gap-2">
         {(['pending', 'action_taken', 'dismissed', 'all'] as const).map((s) => (
           <button
             key={s}
             type="button"
+            aria-pressed={statusFilter === s}
             onClick={() => handleFilterChange(s)}
-            className={cn(
-              'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-              statusFilter === s ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
-            )}
+            className={chipVariants({ selected: statusFilter === s })}
           >
             {s === 'pending' ? 'Pending' : s === 'action_taken' ? 'Actioned' : s === 'dismissed' ? 'Dismissed' : 'All'}
           </button>
         ))}
       </div>
 
-      <div className="mt-5 space-y-1.5">
-        {loading ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">Loading...</p>
-        ) : flags.length === 0 ? (
-          <EmptyState status={statusFilter} />
+      {loading ? (
+        <p className="py-16 text-center text-muted-foreground">Loading...</p>
+      ) : flags.length === 0 ? (
+        statusFilter === 'pending' ? (
+          <EmptyState icon={CheckCircle} title="All clear" description="No pending reports to review." />
         ) : (
-          flags.map((flag) => (
-            <div key={flag.id}>
-              <FlagRowItem
-                flag={flag}
-                expanded={expandedId === flag.id}
-                onToggle={() => setExpandedId(expandedId === flag.id ? null : flag.id)}
-              />
-              {expandedId === flag.id && <FlagDetailPanel flag={flag} onReview={handleReview} />}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+          <EmptyState icon={AlertTriangle} title="No reports found" />
+        )
+      ) : (
+        <DataTable>
+          <THead>
+            <Th>Report</Th>
+            <Th className="hidden sm:table-cell">Reported by</Th>
+            <Th className="hidden sm:table-cell">Sender</Th>
+            <Th>Status</Th>
+            <Th className="hidden lg:table-cell">Date</Th>
+            <Th><span className="sr-only">Open</span></Th>
+          </THead>
+          <TBody>
+            {flags.map((flag) => (
+              <OpenRow key={flag.id} selected={openId === flag.id} onOpen={() => setOpenId(flag.id)}>
+                <Td>
+                  <div className="flex items-center gap-3">
+                    <ReasonIcon reason={flag.reason} />
+                    <div>
+                      <p className="font-medium text-foreground">{reasonLabel(flag.reason)}</p>
+                      {flag.recipientName && <p className="text-caption text-muted-foreground">Nod for {flag.recipientName}</p>}
+                    </div>
+                  </div>
+                </Td>
+                <Td className="hidden text-muted-foreground sm:table-cell">{flag.reporterName ?? 'Unknown'}</Td>
+                <Td className="hidden text-muted-foreground sm:table-cell">{flag.senderName ?? 'Unknown'}</Td>
+                <Td><FlagStatusBadge status={flag.status} actionTaken={flag.actionTaken} /></Td>
+                <Td className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">
+                  {flag.createdAt
+                    ? new Date(flag.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                    : '—'}
+                </Td>
+                <OpenCell label={`Open report: ${reasonLabel(flag.reason)}`} onOpen={() => setOpenId(flag.id)} />
+              </OpenRow>
+            ))}
+          </TBody>
+        </DataTable>
+      )}
+
+      <SidePanel
+        open={openFlag !== undefined}
+        onClose={() => setOpenId(null)}
+        title={openFlag ? reasonLabel(openFlag.reason) : 'Report'}
+        description={openFlag && `Reported by ${openFlag.reporterName ?? 'Unknown'} · Sent by ${openFlag.senderName ?? 'Unknown'}`}
+      >
+        {openFlag && <FlagDetailPanel key={openFlag.id} flag={openFlag} onReview={handleReview} />}
+      </SidePanel>
+    </Page>
   )
 }
 
-function FlagRowItem({ flag, expanded, onToggle }: { flag: FlagRowData; expanded: boolean; onToggle: () => void }) {
-  const date = flag.createdAt ? new Date(flag.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null
-
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className={cn(
-        'flex w-full items-center gap-4 rounded-xl border px-5 py-3.5 text-left transition-colors',
-        expanded ? 'border-ring bg-muted/60' : 'border-border bg-card hover:bg-muted/40',
-      )}
-    >
-      <ReasonIcon reason={flag.reason} />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground">
-          {flag.reason === 'inappropriate' ? 'Inappropriate content' : flag.reason === 'harassment' ? 'Harassment' : flag.reason === 'spam' ? 'Spam' : 'Other'}
-          {flag.recipientName && <span className="ml-2 text-xs text-muted-foreground">Nod for {flag.recipientName}</span>}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">Reported by {flag.reporterName ?? 'Unknown'} · Sender: {flag.senderName ?? 'Unknown'}</p>
-      </div>
-      <FlagStatusBadge status={flag.status} actionTaken={flag.actionTaken} />
-      {date && <span className="hidden text-[11px] tabular-nums text-muted-foreground lg:block">{date}</span>}
-      {expanded ? <ChevronUp className="size-4 shrink-0 text-muted-foreground" /> : <ChevronDown className="size-4 shrink-0 text-muted-foreground" />}
-    </button>
-  )
+function reasonLabel(reason: string | null) {
+  if (reason === 'inappropriate') return 'Inappropriate content'
+  if (reason === 'harassment') return 'Harassment'
+  if (reason === 'spam') return 'Spam'
+  return 'Other'
 }
 
 function FlagDetailPanel({ flag, onReview }: { flag: FlagRowData; onReview: (flagId: string, action: 'dismiss' | 'hide' | 'delete' | 'warn_sender' | 'suspend_sender', note?: string) => Promise<void> | void }) {
@@ -167,25 +162,24 @@ function FlagDetailPanel({ flag, onReview }: { flag: FlagRowData; onReview: (fla
   const isPending = flag.status === 'pending'
 
   return (
-    <div className="mb-2 ml-5 rounded-b-xl border border-t-0 border-border bg-card px-6 py-5">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="space-y-6">
         <div className="space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-foreground">Report Details</h3>
-            {flag.description && <p className="mt-2 rounded-lg bg-muted/50 p-3 text-xs text-foreground/70">"{flag.description}"</p>}
+            <h3 className="text-body font-semibold text-foreground">Report Details</h3>
+            {flag.description && <p className="mt-2 rounded-lg bg-muted/50 p-3 text-caption text-foreground/70">"{flag.description}"</p>}
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-foreground">Nod Content</h3>
+            <h3 className="text-body font-semibold text-foreground">Nod Content</h3>
             <div className="mt-2 rounded-lg border border-border bg-muted/30 p-3">
-              {flag.nodSummary && <p className="text-xs font-medium text-foreground">{flag.nodSummary}</p>}
-              <p className="mt-1 line-clamp-6 text-xs leading-relaxed text-foreground/70">{flag.nodMessage}</p>
-              <p className="mt-2 text-[10px] text-muted-foreground">Nod status: <span className="font-medium">{flag.nodStatus}</span></p>
+              {flag.nodSummary && <p className="text-caption font-medium text-foreground">{flag.nodSummary}</p>}
+              <p className="mt-1 line-clamp-6 text-caption leading-relaxed text-foreground/70">{flag.nodMessage}</p>
+              <p className="mt-2 text-micro text-muted-foreground">Nod status: <span className="font-medium">{flag.nodStatus}</span></p>
             </div>
           </div>
           {flag.actionTaken && (
             <div>
-              <h3 className="text-sm font-semibold text-foreground">Resolution</h3>
-              <div className="mt-2 space-y-1 text-xs">
+              <h3 className="text-body font-semibold text-foreground">Resolution</h3>
+              <div className="mt-2 space-y-1 text-caption">
                 <p className="text-foreground">Action: <span className="font-medium">{flag.actionTaken.replace('_', ' ')}</span></p>
                 {flag.reviewerName && <p className="text-muted-foreground">Reviewed by {flag.reviewerName}</p>}
                 {flag.actionNote && <p className="mt-1 rounded-lg bg-muted/50 p-2 text-foreground/70">{flag.actionNote}</p>}
@@ -197,13 +191,13 @@ function FlagDetailPanel({ flag, onReview }: { flag: FlagRowData; onReview: (fla
         {isPending && (
           <div className="space-y-4">
             <div>
-              <h3 className="text-sm font-semibold text-foreground">Take Action</h3>
+              <h3 className="text-body font-semibold text-foreground">Take Action</h3>
               <textarea
                 value={actionNote}
                 onChange={(e) => setActionNote(e.target.value)}
                 placeholder="Add a note about this action (optional)..."
                 rows={2}
-                className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                className={cn(textareaFieldClass, 'mt-2')}
               />
             </div>
             <div className="space-y-2">
@@ -215,7 +209,6 @@ function FlagDetailPanel({ flag, onReview }: { flag: FlagRowData; onReview: (fla
           </div>
         )}
       </div>
-    </div>
   )
 }
 
@@ -228,14 +221,14 @@ function ActionButton({ icon: Icon, label, description, variant, disabled, onCli
       className={cn(
         'flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors disabled:opacity-50',
         variant === 'neutral' && 'border-border hover:bg-muted',
-        variant === 'warning' && 'border-amber-200 hover:bg-amber-50',
-        variant === 'danger' && 'border-red-200 hover:bg-red-50',
+        variant === 'warning' && 'border-warning/30 hover:bg-warning-soft',
+        variant === 'danger' && 'border-destructive/30 hover:bg-destructive-soft',
       )}
     >
-      <Icon className={cn('size-4 shrink-0', variant === 'neutral' && 'text-muted-foreground', variant === 'warning' && 'text-amber-600', variant === 'danger' && 'text-red-600')} />
+      <Icon className={cn('size-4 shrink-0', variant === 'neutral' && 'text-muted-foreground', variant === 'warning' && 'text-warning-strong', variant === 'danger' && 'text-destructive-strong')} />
       <div>
-        <p className="text-xs font-medium text-foreground">{label}</p>
-        <p className="text-[11px] text-muted-foreground">{description}</p>
+        <p className="text-caption font-medium text-foreground">{label}</p>
+        <p className="text-micro text-muted-foreground">{description}</p>
       </div>
     </button>
   )
@@ -243,34 +236,15 @@ function ActionButton({ icon: Icon, label, description, variant, disabled, onCli
 
 function ReasonIcon({ reason }: { reason: string | null }) {
   return (
-    <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-full', reason === 'harassment' ? 'bg-red-100 text-red-600' : reason === 'spam' ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600')}>
+    <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-full', reason === 'harassment' ? 'bg-destructive-soft text-destructive-strong' : reason === 'spam' ? 'bg-info-soft text-info-strong' : 'bg-warning-soft text-warning-strong')}>
       {reason === 'spam' ? <MessageCircle className="size-4" /> : <AlertTriangle className="size-4" />}
     </div>
   )
 }
 
 function FlagStatusBadge({ status, actionTaken }: { status: string | null; actionTaken: string | null }) {
-  if (status === 'pending') return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700">Pending</span>
-  if (status === 'dismissed') return <span className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600"><XCircle className="size-3" />Dismissed</span>
-  if (status === 'action_taken') return <span className="flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-700"><CheckCircle className="size-3" />{actionTaken?.replace('_', ' ') ?? 'Actioned'}</span>
+  if (status === 'pending') return <span className="rounded-full bg-warning-soft px-2 py-0.5 text-micro font-medium text-warning-strong">Pending</span>
+  if (status === 'dismissed') return <span className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-micro font-medium text-muted-foreground"><XCircle className="size-3" />Dismissed</span>
+  if (status === 'action_taken') return <span className="flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-micro font-medium text-success-strong"><CheckCircle className="size-3" />{actionTaken?.replace('_', ' ') ?? 'Actioned'}</span>
   return null
-}
-
-function EmptyState({ status }: { status: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-xl bg-muted/40 py-16 text-center">
-      {status === 'pending' ? (
-        <>
-          <CheckCircle className="size-10 text-green-400" />
-          <h2 className="mt-4 text-lg font-semibold text-foreground">All clear</h2>
-          <p className="mt-1 text-sm text-muted-foreground">No pending reports to review.</p>
-        </>
-      ) : (
-        <>
-          <AlertTriangle className="size-8 text-muted-foreground/40" />
-          <p className="mt-3 text-sm text-muted-foreground">No reports found.</p>
-        </>
-      )}
-    </div>
-  )
 }

@@ -1,21 +1,15 @@
 import { useState, useMemo } from 'react'
 import DOMPurify from 'dompurify'
-import {
-  Plus,
-  ArrowLeft,
-  Loader2,
-  X,
-  Send,
-  CheckCircle2,
-  AlertCircle,
-} from 'lucide-react'
+import { Plus, Loader2, X, Send, CheckCircle2, AlertCircle } from 'lucide-react'
 import { sendTestTemplateEmail } from '@/lib/admin-settings.functions'
 import { Button } from '@/components/ui/button'
 import { ToggleField } from '@/components/admin/toggle-field'
 import { cn } from '@/lib/utils'
+import { textareaFieldClass, fieldClass } from '@/components/ui/input'
+import { SidePanel, PanelActions } from '@/components/admin/panel'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 export type TemplateVariable = { name: string; description: string; sample: string }
 
@@ -94,23 +88,25 @@ export function TemplateEditor({
   }
 
   return (
-    <div>
-      <button
-        onClick={onCancel}
-        className="mb-4 flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" />
-        Back to list
-      </button>
-
-      <div className="rounded-xl border border-border bg-card p-6">
-        <h3 className="mb-4 text-sm font-semibold text-foreground">
-          {form.id ? 'Edit Template' : 'New Template'}
-        </h3>
-
-        <div className="grid grid-cols-3 gap-4">
+    <SidePanel
+      open
+      onClose={onCancel}
+      busy={isPending}
+      title={form.id ? 'Edit email template' : 'New email template'}
+      className="sm:max-w-3xl"
+      footer={
+        <PanelActions
+          onCancel={onCancel}
+          onSave={onSave}
+          saving={isPending}
+          disabled={!form.slug.trim() || !form.name.trim() || !form.htmlBody.trim()}
+        />
+      }
+    >
+      <div>
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
-            <label htmlFor="tpl-slug" className="text-sm font-medium text-foreground">Slug</label>
+            <label htmlFor="tpl-slug" className="block text-body font-medium text-foreground">Slug</label>
             <input
               type="text"
               id="tpl-slug"
@@ -122,7 +118,7 @@ export function TemplateEditor({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="tpl-name" className="text-sm font-medium text-foreground">Name</label>
+            <label htmlFor="tpl-name" className="block text-body font-medium text-foreground">Name</label>
             <input
               type="text"
               id="tpl-name"
@@ -133,7 +129,7 @@ export function TemplateEditor({
             />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="tpl-subject" className="text-sm font-medium text-foreground">Subject</label>
+            <label htmlFor="tpl-subject" className="block text-body font-medium text-foreground">Subject</label>
             <input
               type="text"
               id="tpl-subject"
@@ -147,14 +143,14 @@ export function TemplateEditor({
 
         <div className="mt-5">
           <div className="mb-2 flex items-center justify-between">
-            <label className="text-sm font-medium text-foreground">Template Variables</label>
+            <label className="block text-body font-medium text-foreground">Template Variables</label>
             <Button size="xs" variant="outline" onClick={addVariable} className="gap-1">
               <Plus className="size-3" />
               Add
             </Button>
           </div>
           {form.variables.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               No variables defined. Use {'{{variableName}}'} syntax in the template body.
             </p>
           ) : (
@@ -166,21 +162,21 @@ export function TemplateEditor({
                     value={v.name}
                     onChange={(e) => updateVariable(i, 'name', e.target.value)}
                     placeholder="variableName"
-                    className={cn(inputClass, 'w-36 font-mono text-xs')}
+                    className={cn(inputClass, 'w-36 font-mono text-caption')}
                   />
                   <input
                     type="text"
                     value={v.description}
                     onChange={(e) => updateVariable(i, 'description', e.target.value)}
                     placeholder="Description"
-                    className={cn(inputClass, 'flex-1 text-xs')}
+                    className={cn(inputClass, 'flex-1 text-caption')}
                   />
                   <input
                     type="text"
                     value={v.sample}
                     onChange={(e) => updateVariable(i, 'sample', e.target.value)}
                     placeholder="Sample value"
-                    className={cn(inputClass, 'w-36 text-xs')}
+                    className={cn(inputClass, 'w-36 text-caption')}
                   />
                   <Button size="icon-xs" variant="ghost" onClick={() => removeVariable(i)}>
                     <X className="size-3 text-muted-foreground" />
@@ -193,18 +189,18 @@ export function TemplateEditor({
 
         <div className="mt-5 grid grid-cols-5 gap-4">
           <div className="col-span-3 space-y-1.5">
-            <label htmlFor="tpl-html" className="text-sm font-medium text-foreground">HTML Body</label>
+            <label htmlFor="tpl-html" className="block text-body font-medium text-foreground">HTML Body</label>
             <textarea
               id="tpl-html"
               value={form.htmlBody}
               onChange={(e) => onChange({ ...form, htmlBody: e.target.value })}
               placeholder="<div>Your email HTML here...</div>"
-              className="h-80 w-full resize-y border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+              className={cn(textareaFieldClass, 'h-80 resize-y font-mono')}
               spellCheck={false}
             />
           </div>
           <div className="col-span-2 space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Preview</label>
+            <label className="block text-body font-medium text-foreground">Preview</label>
             <div className="h-80 overflow-auto border border-border bg-white p-4">
               <div
                 style={{ maxWidth: 600, margin: '0 auto' }}
@@ -215,44 +211,31 @@ export function TemplateEditor({
         </div>
 
         <div className="mt-4 space-y-1.5">
-          <label htmlFor="tpl-text" className="text-sm font-medium text-foreground">Plain Text Body (optional)</label>
+          <label htmlFor="tpl-text" className="block text-body font-medium text-foreground">Plain Text Body (optional)</label>
           <textarea
             id="tpl-text"
             value={form.textBody}
             onChange={(e) => onChange({ ...form, textBody: e.target.value })}
             placeholder="Plain text version of the email..."
-            className="h-24 w-full resize-y border border-border bg-background px-3 py-2 text-xs text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={cn(textareaFieldClass, 'h-24 resize-y')}
           />
         </div>
 
-        <div className="mt-5 flex items-center justify-between">
+        <div className="mt-5">
           <ToggleField
             label="Active"
             checked={form.isActive}
             onChange={(v) => onChange({ ...form, isActive: v })}
           />
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={onSave}
-              disabled={isPending || !form.slug.trim() || !form.name.trim() || !form.htmlBody.trim()}
-            >
-              {isPending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {isPending ? 'Saving...' : 'Save Template'}
-            </Button>
-          </div>
         </div>
       </div>
 
       {form.id && (
-        <div className="mt-4 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-4 text-sm font-semibold text-foreground">
+        <div className="mt-6 border-t border-border pt-5">
+          <h3 className="mb-4 text-body font-semibold text-foreground">
             Send Test Email
           </h3>
-          <p className="mb-3 text-xs text-muted-foreground">
+          <p className="mb-3 text-caption text-muted-foreground">
             Sends this template with sample variable values to your own address.
           </p>
           <Button
@@ -270,8 +253,8 @@ export function TemplateEditor({
           {testResult && (
             <div
               className={cn(
-                'mt-3 flex items-center gap-2 text-xs',
-                testResult.ok ? 'text-emerald-600' : 'text-destructive',
+                'mt-3 flex items-center gap-2 text-caption',
+                testResult.ok ? 'text-success-strong' : 'text-destructive',
               )}
             >
               {testResult.ok ? (
@@ -284,6 +267,6 @@ export function TemplateEditor({
           )}
         </div>
       )}
-    </div>
+    </SidePanel>
   )
 }

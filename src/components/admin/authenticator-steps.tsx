@@ -6,14 +6,12 @@ import {
   startAuthenticatorSetup,
   submitAuthenticatorCode,
 } from '@/lib/admin-two-factor.functions'
-
-const buttonClass =
-  'inline-flex h-9 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50'
+import { Button } from '@/components/ui/button'
 
 function ErrorBox({ message }: { message: string }) {
   if (!message) return null
   return (
-    <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+    <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-body text-destructive">
       {message}
     </div>
   )
@@ -53,9 +51,9 @@ export function CodeStep({ onDone }: { onDone: () => void }) {
     >
       <ErrorBox message={error} />
       <CodeField id="code" value={code} onChange={setCode} />
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <Button type="submit" disabled={pending} variant="brand" size="lg" className="w-full">
         {pending ? 'Checking...' : 'Continue'}
-      </button>
+      </Button>
     </form>
   )
 }
@@ -70,20 +68,20 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
     return (
       <div className="space-y-4">
         <div>
-          <h2 className="text-sm font-semibold">Save your backup codes</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <h2 className="text-body font-semibold">Save your backup codes</h2>
+          <p className="mt-1 text-body text-muted-foreground">
             If you lose your phone, each of these signs you in once. Keep them somewhere safe. They won&apos;t be shown
             again.
           </p>
         </div>
-        <ul className="space-y-1 rounded-md border border-border bg-muted/50 p-3 text-center font-mono text-sm">
+        <ul className="space-y-1 rounded-md border border-border bg-muted/50 p-3 text-center font-mono text-body">
           {backupCodes.map((c) => (
             <li key={c}>{c}</li>
           ))}
         </ul>
-        <button type="button" onClick={onDone} className={buttonClass}>
+        <Button type="button" onClick={onDone} variant="brand" size="lg" className="w-full">
           I&apos;ve saved them
-        </button>
+        </Button>
       </div>
     )
   }
@@ -92,17 +90,19 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
     return (
       <div className="space-y-4">
         <ErrorBox message={error} />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           Install an authenticator app on your phone first, such as Google Authenticator or Microsoft Authenticator.
         </p>
-        <button
+        <Button
           type="button"
           disabled={pending}
           onClick={() => run(async () => setSetup(await startAuthenticatorSetup()))}
-          className={buttonClass}
+          variant="brand"
+          size="lg"
+          className="w-full"
         >
           {pending ? 'Loading...' : 'Set up authenticator app'}
-        </button>
+        </Button>
       </div>
     )
   }
@@ -116,20 +116,20 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
       className="space-y-4"
     >
       <ErrorBox message={error} />
-      <p className="text-sm text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         Scan this with your authenticator app, then enter the code it shows.
       </p>
       <div className="flex justify-center rounded-md border border-border bg-white p-4">
         <QRCodeSVG value={setup.uri} size={176} title="QR code for your authenticator app" />
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-caption text-muted-foreground">
         Can&apos;t scan it? Enter this key instead:{' '}
         <span className="break-all font-mono text-foreground">{setup.secret.match(/.{4}/g)?.join(' ')}</span>
       </p>
       <CodeField id="setup-code" value={code} onChange={setCode} allowBackup={false} />
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <Button type="submit" disabled={pending} variant="brand" size="lg" className="w-full">
         {pending ? 'Checking...' : 'Turn on'}
-      </button>
+      </Button>
     </form>
   )
 }

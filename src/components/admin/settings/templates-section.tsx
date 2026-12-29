@@ -9,6 +9,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import type { TemplateForm, TemplateVariable } from '@/components/admin/settings/template-editor'
+import { toast } from '@/components/ui/sonner'
 
 const TemplateEditor = lazy(() =>
   import('@/components/admin/settings/template-editor').then((m) => ({ default: m.TemplateEditor })),
@@ -67,8 +68,8 @@ export function TemplatesSection({ items }: { items: TemplateRow[] }) {
       })
       setEditItem(null)
       router.invalidate()
-    } catch {
-      // handled by UI
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the template')
     } finally {
       setIsPending(false)
     }
@@ -80,41 +81,38 @@ export function TemplatesSection({ items }: { items: TemplateRow[] }) {
       await deleteEmailTemplate({ data: { id } })
       setConfirmDeleteId(null)
       router.invalidate()
-    } catch {
-      // ignore
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete the template')
     } finally {
       setIsPending(false)
     }
   }
 
-  if (editItem) {
-    return (
-      <Suspense fallback={null}>
-        <TemplateEditor
-          form={editItem}
-          onChange={setEditItem}
-          onSave={handleSave}
-          onCancel={() => setEditItem(null)}
-          isPending={isPending}
-        />
-      </Suspense>
-    )
-  }
-
   return (
     <div>
+      {editItem && (
+        <Suspense fallback={null}>
+          <TemplateEditor
+            form={editItem}
+            onChange={setEditItem}
+            onSave={handleSave}
+            onCancel={() => setEditItem(null)}
+            isPending={isPending}
+          />
+        </Suspense>
+      )}
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {items.length} template{items.length !== 1 ? 's' : ''}
         </p>
-        <Button size="sm" onClick={startAdd} className="gap-1.5">
+        <Button variant="brand" onClick={startAdd}>
           <Plus className="size-3.5" />
-          Add Template
+          Add template
         </Button>
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border py-12 text-center text-body text-muted-foreground">
           No email templates yet. Add one or run the seed script.
         </div>
       ) : (
@@ -126,14 +124,14 @@ export function TemplatesSection({ items }: { items: TemplateRow[] }) {
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium text-foreground">
+                  <p className="truncate text-body font-medium text-foreground">
                     {t.name}
                   </p>
-                  <Badge variant={t.isActive ? 'secondary' : 'outline'} className="text-[10px]">
+                  <Badge variant={t.isActive ? 'secondary' : 'outline'} className="text-micro">
                     {t.isActive ? 'Active' : 'Inactive'}
                   </Badge>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                <p className="mt-0.5 truncate text-caption text-muted-foreground">
                   <span className="font-mono">{t.slug}</span>
                   <span className="mx-1.5">·</span>
                   {t.subject}
@@ -142,7 +140,7 @@ export function TemplatesSection({ items }: { items: TemplateRow[] }) {
 
               {confirmDeleteId === t.id ? (
                 <div className="flex items-center gap-2 rounded-lg bg-destructive/10 px-2 py-1.5">
-                  <p className="text-[11px] text-destructive">Delete?</p>
+                  <p className="text-micro text-destructive">Delete?</p>
                   <Button
                     size="xs"
                     variant="destructive"
@@ -156,7 +154,7 @@ export function TemplatesSection({ items }: { items: TemplateRow[] }) {
                   </Button>
                 </div>
               ) : (
-                <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="flex items-center gap-1 ">
                   <Button size="icon-xs" variant="ghost" onClick={() => startEdit(t)}>
                     <Pencil className="size-3" />
                   </Button>

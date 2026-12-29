@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils'
 import { inputClass, isDuplicateName, deduplicateBulk, Empty } from './content-helpers'
 
 import type { getAdminContentData } from '@/lib/admin-content.functions'
+import { fieldClass } from '@/components/ui/input'
+import { Modal, PanelActions } from '@/components/admin/panel'
 type Swatch = Awaited<ReturnType<typeof getAdminContentData>>['swatches'][number]
 
 type SwatchFormState = {
@@ -142,18 +144,22 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
 
   return (
     <div>
-      {isBulkImporting && (
-        <div className="mb-6 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-1 text-sm font-semibold text-foreground">Bulk Import Nod Designs</h3>
-          <p className="mb-4 text-xs text-muted-foreground">
+      <Modal
+        open={isBulkImporting}
+        onClose={() => setIsBulkImporting(false)}
+        busy={bulkPending}
+        title="Bulk import nod designs"
+        className="sm:max-w-2xl"
+      >
+          <p className="mb-4 text-caption text-muted-foreground">
             Each image becomes a paper texture senders can choose straight away.
           </p>
           {bulkPending ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10">
               <Loader2 className="size-5 animate-spin text-muted-foreground" />
-              <span className="text-sm text-muted-foreground">Creating nod designs...</span>
+              <span className="text-body text-muted-foreground">Creating nod designs...</span>
               {bulkSkipped > 0 && (
-                <span className="text-xs text-amber-600">
+                <span className="text-caption text-warning-strong">
                   {bulkSkipped} skipped -- name already exists
                 </span>
               )}
@@ -165,17 +171,19 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
               onCancel={() => setIsBulkImporting(false)}
             />
           )}
-        </div>
-      )}
+      </Modal>
 
-      {isAdding && (
-        <div className="mb-6 rounded-xl border border-border bg-card p-6">
-          <h3 className="mb-4 text-sm font-semibold text-foreground">
-            {editItem ? 'Edit Nod Design' : 'Add Nod Design'}
-          </h3>
-          <div className="grid grid-cols-2 gap-4">
+      <Modal
+        open={isAdding}
+        onClose={cancel}
+        busy={isPending}
+        title={editItem ? 'Edit nod design' : 'Add nod design'}
+        className="sm:max-w-xl"
+        footer={<PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name || (form.kind === 'texture' ? !form.previewUrl : !HEX_COLOR_RE.test(form.colorHex))} />}
+      >
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="swatch-name">Name *</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="swatch-name">Name *</label>
               <input
                 type="text"
                 id="swatch-name"
@@ -184,10 +192,10 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
                 placeholder="e.g. Ocean Calm"
                 className={nameError ? cn(inputClass, 'border-destructive') : inputClass}
               />
-              {nameError && <p className="text-xs text-destructive">{nameError}</p>}
+              {nameError && <p className="text-caption text-destructive">{nameError}</p>}
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="swatch-order">Display Order</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="swatch-order">Display Order</label>
               <input
                 type="number"
                 id="swatch-order"
@@ -199,12 +207,12 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground" htmlFor="swatch-kind">Type *</label>
+              <label className="block text-body font-medium text-foreground" htmlFor="swatch-kind">Type *</label>
               <select
                 id="swatch-kind"
                 value={form.kind}
                 onChange={(e) => setForm({ ...form, kind: e.target.value as SwatchFormState['kind'] })}
-                className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                className={fieldClass}
               >
                 <option value="texture">Texture (image)</option>
                 <option value="solid_color">Solid colour</option>
@@ -212,7 +220,7 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
             </div>
             {form.kind === 'solid_color' ? (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground" htmlFor="swatch-hex">Colour *</label>
+                <label className="block text-body font-medium text-foreground" htmlFor="swatch-hex">Colour *</label>
                 <div className="flex gap-2">
                   <input
                     type="color"
@@ -232,7 +240,7 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
                 </div>
               </div>
             ) : (
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <ImageUploader
                 label="Texture image"
                 value={form.previewUrl}
@@ -243,46 +251,35 @@ export function NodSwatchesSection({ items }: { items: Swatch[] }) {
             </div>
             )}
           </div>
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-5">
             <ToggleField
               label="Active"
               checked={form.isActive}
               onChange={(v) => setForm({ ...form, isActive: v })}
             />
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={cancel} disabled={isPending}>
-                Cancel
-              </Button>
-              <Button onClick={handleSave} disabled={isPending || !form.name || (form.kind === 'texture' ? !form.previewUrl : !HEX_COLOR_RE.test(form.colorHex))}>
-                {isPending ? 'Saving...' : 'Save'}
-              </Button>
-            </div>
           </div>
-        </div>
-      )}
+      </Modal>
 
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {items.length} {items.length === 1 ? 'design' : 'designs'}
         </p>
-        {!isAdding && !isBulkImporting && (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setIsBulkImporting(true)} className="gap-1.5">
+            <Button variant="outline" onClick={() => setIsBulkImporting(true)}>
               <Upload className="size-3.5" />
-              Bulk Import
+              Bulk import
             </Button>
-            <Button size="sm" onClick={openAdd} className="gap-1.5">
+            <Button variant="brand" onClick={openAdd}>
               <Plus className="size-3.5" />
               Add design
             </Button>
           </div>
-        )}
       </div>
 
-      {items.length === 0 && !isAdding ? (
+      {items.length === 0 ? (
         <Empty label="No nod designs yet" />
       ) : (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (
             <SwatchCard
               key={item.id}
@@ -327,7 +324,7 @@ function SwatchCard({
           <div className="h-full w-full" style={{ backgroundColor: item.colorHex }} />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <span className="text-xs text-muted-foreground">No preview</span>
+            <span className="text-caption text-muted-foreground">No preview</span>
           </div>
         )}
         {!item.isActive && (
@@ -339,8 +336,8 @@ function SwatchCard({
 
       <div className="p-3">
         <div className="flex items-start justify-between gap-2">
-          <p className="truncate text-sm font-medium text-foreground">{item.name}</p>
-          <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <p className="truncate text-body font-medium text-foreground">{item.name}</p>
+          <div className="flex shrink-0 gap-1 ">
             <button
               type="button"
               onClick={onEdit}
@@ -360,19 +357,19 @@ function SwatchCard({
 
         {confirmDelete && (
           <div className="mt-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-2 py-1.5">
-            <p className="flex-1 text-[11px] text-destructive">Delete?</p>
+            <p className="flex-1 text-micro text-destructive">Delete?</p>
             <button
               type="button"
               onClick={onConfirmDelete}
               disabled={isPending}
-              className="text-[11px] font-semibold text-destructive hover:underline"
+              className="text-micro font-semibold text-destructive hover:underline"
             >
               Yes
             </button>
             <button
               type="button"
               onClick={onCancelDelete}
-              className="text-[11px] text-muted-foreground hover:underline"
+              className="text-micro text-muted-foreground hover:underline"
             >
               No
             </button>

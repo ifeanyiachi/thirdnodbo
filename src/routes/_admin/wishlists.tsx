@@ -1,14 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import {
-  Eye,
-  Trash2,
-  Power,
-  ArrowLeft,
-  ShoppingBag,
-  Paintbrush,
-  Check,
-} from 'lucide-react'
+import { Eye, Trash2, Power, ShoppingBag, Paintbrush, Check, Heart } from 'lucide-react'
 import {
   getAdminWishlists,
   getAdminWishlistDetails,
@@ -28,6 +20,8 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
+import { SidePanel } from '@/components/admin/panel'
 
 export const Route = createFileRoute('/_admin/wishlists')({
   loader: async () => {
@@ -103,48 +97,123 @@ function WishlistsPage() {
     }
   }
 
-  if (selectedWishlist) {
-    return (
-      <div className="flex flex-1 flex-col overflow-y-auto">
-        <div className="shrink-0 border-b border-border px-8 py-5">
-          <button
-            onClick={() => setSelectedWishlist(null)}
-            className="mb-2 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="size-3.5" />
-            Back to wishlists
-          </button>
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                {selectedWishlist.title || 'Untitled Wishlist'}
-              </h1>
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {selectedWishlist.userName} ({selectedWishlist.userEmail}) —{' '}
-                {selectedWishlist.items.length} items
-              </p>
+  return (
+    <Page>
+      <PageHeader
+        title="Wishlists"
+        description="Manage and moderate user wishlists"
+      />
+
+      <div className="mt-6">
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {[
+            { label: 'Total Wishlists', value: stats.totalWishlists },
+            { label: 'Active', value: stats.activeWishlists },
+            { label: 'Total Items', value: stats.totalItems },
+            { label: 'Fulfilled', value: stats.fulfilledItems },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-xl border border-border bg-card p-4"
+            >
+              <p className="text-caption text-muted-foreground">{stat.label}</p>
+              <p className="mt-1 text-title-lg">{stat.value}</p>
             </div>
-            <div className="flex items-center gap-2">
-              <Badge variant={selectedWishlist.isActive ? 'default' : 'secondary'}>
-                {selectedWishlist.isActive ? 'Active' : 'Inactive'}
-              </Badge>
-              {selectedWishlist.isActive && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => setDeactivateId(selectedWishlist.id)}
-                >
-                  <Power className="mr-1.5 size-3.5" />
-                  Deactivate
-                </Button>
-              )}
-            </div>
-          </div>
+          ))}
         </div>
 
-        <div className="flex-1 px-8 py-6">
+        {wishlists.length === 0 ? (
+          <EmptyState icon={Heart} title="No wishlists yet" />
+        ) : (
+          <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full text-body">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">
+                    User
+                  </th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">
+                    Title
+                  </th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">
+                    Items
+                  </th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">
+                    Status
+                  </th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">
+                    Created
+                  </th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground" />
+                </tr>
+              </thead>
+              <tbody>
+                {wishlists.map((wl) => (
+                  <tr
+                    key={wl.id}
+                    className="border-b border-border last:border-0"
+                  >
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{wl.userName}</p>
+                      <p className="text-caption text-muted-foreground">
+                        {wl.userEmail}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {wl.title || '—'}
+                    </td>
+                    <td className="px-4 py-3">{wl.itemCount}</td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        variant={wl.isActive ? 'success' : 'count'}
+                        className="text-micro"
+                      >
+                        {wl.isActive ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {wl.createdAt
+                        ? new Date(wl.createdAt).toLocaleDateString('en-US')
+                        : '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => viewWishlist(wl.id)}
+                        disabled={detailLoading}
+                      >
+                        <Eye className="mr-1.5 size-3.5" />
+                        View
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <SidePanel
+        open={selectedWishlist !== null}
+        onClose={() => setSelectedWishlist(null)}
+        closeOnOutsideClick
+        title={selectedWishlist?.title || 'Untitled wishlist'}
+        description={selectedWishlist && `${selectedWishlist.userName} (${selectedWishlist.userEmail}) · ${selectedWishlist.items.length} items`}
+        footer={
+          selectedWishlist?.isActive && (
+            <Button variant="destructive" onClick={() => setDeactivateId(selectedWishlist.id)}>
+              <Power />
+              Deactivate
+            </Button>
+          )
+        }
+      >
+        {selectedWishlist && (
+          <>
           {selectedWishlist.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               This wishlist has no items.
             </p>
           ) : (
@@ -175,16 +244,16 @@ function WishlistsPage() {
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-medium">
+                      <p className="truncate text-body font-medium">
                         {item.name ?? 'Unnamed item'}
                       </p>
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline" className="text-micro">
                         {item.itemType}
                       </Badge>
                       {item.isFulfilled && (
                         <Badge
                           variant="secondary"
-                          className="text-[10px] text-green-700"
+                          className="text-micro text-success-strong"
                         >
                           <Check className="mr-0.5 size-2.5" />
                           Fulfilled
@@ -192,12 +261,12 @@ function WishlistsPage() {
                       )}
                     </div>
                     {item.description && (
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      <p className="mt-0.5 truncate text-caption text-muted-foreground">
                         {item.description}
                       </p>
                     )}
                     {item.price != null && (
-                      <p className="mt-0.5 text-xs font-medium">
+                      <p className="mt-0.5 text-caption font-medium">
                         {item.currencyCode}{' '}
                         {Number(item.price).toLocaleString()}
                       </p>
@@ -216,7 +285,9 @@ function WishlistsPage() {
               ))}
             </div>
           )}
-        </div>
+          </>
+        )}
+      </SidePanel>
 
         <Dialog
           open={!!removeItemId}
@@ -280,113 +351,6 @@ function WishlistsPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Wishlists
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Manage and moderate user wishlists
-        </p>
-      </div>
-
-      <div className="flex-1 px-8 py-6">
-        <div className="mb-6 grid grid-cols-4 gap-4">
-          {[
-            { label: 'Total Wishlists', value: stats.totalWishlists },
-            { label: 'Active', value: stats.activeWishlists },
-            { label: 'Total Items', value: stats.totalItems },
-            { label: 'Fulfilled', value: stats.fulfilledItems },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-lg border border-border p-4"
-            >
-              <p className="text-xs text-muted-foreground">{stat.label}</p>
-              <p className="mt-1 text-2xl font-semibold">{stat.value}</p>
-            </div>
-          ))}
-        </div>
-
-        {wishlists.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No wishlists have been created yet.
-          </p>
-        ) : (
-          <div className="rounded-lg border border-border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="px-4 py-3 font-medium text-muted-foreground">
-                    User
-                  </th>
-                  <th className="px-4 py-3 font-medium text-muted-foreground">
-                    Title
-                  </th>
-                  <th className="px-4 py-3 font-medium text-muted-foreground">
-                    Items
-                  </th>
-                  <th className="px-4 py-3 font-medium text-muted-foreground">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 font-medium text-muted-foreground">
-                    Created
-                  </th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {wishlists.map((wl) => (
-                  <tr
-                    key={wl.id}
-                    className="border-b border-border last:border-0"
-                  >
-                    <td className="px-4 py-3">
-                      <p className="font-medium">{wl.userName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {wl.userEmail}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {wl.title || '—'}
-                    </td>
-                    <td className="px-4 py-3">{wl.itemCount}</td>
-                    <td className="px-4 py-3">
-                      <Badge
-                        variant={wl.isActive ? 'default' : 'secondary'}
-                        className="text-[10px]"
-                      >
-                        {wl.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {wl.createdAt
-                        ? new Date(wl.createdAt).toLocaleDateString()
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => viewWishlist(wl.id)}
-                        disabled={detailLoading}
-                      >
-                        <Eye className="mr-1.5 size-3.5" />
-                        View
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    </Page>
   )
 }

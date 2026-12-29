@@ -1,18 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
-import {
-  Search,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  User,
-  FileText,
-  Plus,
-  Trash2,
-  X,
-  Filter,
-  StickyNote,
-} from 'lucide-react'
+import { ChevronDown, ChevronUp, Clock, User, Plus, Trash2, X, Filter, StickyNote, Pencil } from 'lucide-react'
 import {
   getAdminAuditLogs,
   getAuditFilterOptions,
@@ -24,6 +12,11 @@ import { toast } from '@/components/ui/sonner'
 import { Route as AdminRoute } from '@/routes/_admin'
 import { useHasRole } from '@/components/admin/require-role'
 import { cn, formatRelativeDate } from '@/lib/utils'
+import { fieldClass, filterClass, textareaFieldClass } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { SearchField, LoadMore, Page, PageHeader, Toolbar, EmptyState, DataTable, THead, Th, TBody } from '@/components/admin/page'
+import { Modal, PanelActions } from '@/components/admin/panel'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 export const Route = createFileRoute('/_admin/audit')({
   loader: async () => {
@@ -49,10 +42,10 @@ type LogFilters = {
 type FilterOptions = Awaited<ReturnType<typeof getAuditFilterOptions>>
 
 const ACTION_COLORS: Record<string, string> = {
-  create: 'bg-green-100 text-green-700',
-  update: 'bg-blue-100 text-blue-700',
-  delete: 'bg-red-100 text-red-700',
-  toggle: 'bg-yellow-100 text-yellow-700',
+  create: 'bg-success-soft text-success-strong',
+  update: 'bg-info-soft text-info-strong',
+  delete: 'bg-destructive-soft text-destructive-strong',
+  toggle: 'bg-warning-soft text-warning-strong',
 }
 
 function getActionColor(action: string): string {
@@ -67,48 +60,22 @@ function AuditPage() {
   const [tab, setTab] = useState<'logs' | 'notes'>('logs')
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between border-b border-border px-6 py-4">
-        <div>
-          <h1 className="text-lg font-semibold">Audit Log</h1>
-          <p className="text-xs text-muted-foreground">
-            Admin activity log and internal notes
-          </p>
-        </div>
-        <div className="flex gap-1 rounded-lg bg-muted p-0.5">
-          <button
-            onClick={() => setTab('logs')}
-            className={cn(
-              'rounded-md px-3 py-1 text-xs font-medium transition-colors',
-              tab === 'logs'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <Clock className="mr-1.5 inline size-3" />
-            Activity Log
-          </button>
-          <button
-            onClick={() => setTab('notes')}
-            className={cn(
-              'rounded-md px-3 py-1 text-xs font-medium transition-colors',
-              tab === 'notes'
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <StickyNote className="mr-1.5 inline size-3" />
-            Internal Notes
-          </button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader title="Audit log" description="What admins did, and their internal notes" />
+
+      <Tabs value={tab} onValueChange={(next) => setTab(next as 'logs' | 'notes')} className="mt-5">
+        <TabsList variant="line">
+          <TabsTrigger value="logs"><Clock />Activity</TabsTrigger>
+          <TabsTrigger value="notes"><StickyNote />Internal notes</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {tab === 'logs' ? (
         <LogsTab initialData={initialLogs} filterOptions={filterOptions} />
       ) : (
         <NotesTab />
       )}
-    </div>
+    </Page>
   )
 }
 
@@ -206,37 +173,15 @@ function LogsTab({
     dateTo
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      {/* Search + filters bar */}
-      <div className="shrink-0 space-y-3 border-b border-border px-6 py-3">
-        <div className="flex items-center gap-3">
-          <form onSubmit={handleSearch} className="relative flex-1">
-            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search actions…"
-              className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring"
-            />
-          </form>
-          <button
-            onClick={() => setShowFilters((v) => !v)}
-            className={cn(
-              'flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors',
-              showFilters || hasActiveFilters
-                ? 'border-foreground/20 bg-foreground/5 text-foreground'
-                : 'border-border text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <Filter className="size-3" />
-            Filters
-            {hasActiveFilters && (
-              <span className="ml-1 flex size-4 items-center justify-center rounded-full bg-foreground text-[9px] text-background">
-                !
-              </span>
-            )}
-          </button>
-          <span className="text-xs text-muted-foreground">
+    <div>
+      <div className="mt-5 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={search} onChange={setSearch} onSubmit={handleSearch} placeholder="Search actions…" />
+          <Button variant="outline" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
+            <Filter />
+            Filters{hasActiveFilters && ' (on)'}
+          </Button>
+          <span className="text-caption text-muted-foreground">
             {total.toLocaleString()} entries
           </span>
         </div>
@@ -244,7 +189,7 @@ function LogsTab({
         {showFilters && (
           <div className="flex flex-wrap items-end gap-3">
             <div>
-              <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-body-sm font-medium text-foreground">
                 Action
               </label>
               <select
@@ -254,7 +199,7 @@ function LogsTab({
                   setExpandedId(null)
                   fetchLogs({ changed: { action: e.target.value } })
                 }}
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                className={filterClass}
               >
                 <option value="all">All actions</option>
                 {filterOptions.actions.map((a) => (
@@ -265,7 +210,7 @@ function LogsTab({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-body-sm font-medium text-foreground">
                 Target
               </label>
               <select
@@ -275,7 +220,7 @@ function LogsTab({
                   setExpandedId(null)
                   fetchLogs({ changed: { targetType: e.target.value } })
                 }}
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                className={filterClass}
               >
                 <option value="all">All targets</option>
                 {filterOptions.targetTypes.map((t) => (
@@ -286,7 +231,7 @@ function LogsTab({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-body-sm font-medium text-foreground">
                 Admin
               </label>
               <select
@@ -296,7 +241,7 @@ function LogsTab({
                   setExpandedId(null)
                   fetchLogs({ changed: { adminId: e.target.value } })
                 }}
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                className={filterClass}
               >
                 <option value="all">All admins</option>
                 {filterOptions.admins.map((a) => (
@@ -307,7 +252,7 @@ function LogsTab({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-body-sm font-medium text-foreground">
                 From
               </label>
               <input
@@ -318,11 +263,11 @@ function LogsTab({
                   setExpandedId(null)
                   fetchLogs({ changed: { dateFrom: e.target.value } })
                 }}
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                className={filterClass}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-body-sm font-medium text-foreground">
                 To
               </label>
               <input
@@ -333,38 +278,31 @@ function LogsTab({
                   setExpandedId(null)
                   fetchLogs({ changed: { dateTo: e.target.value } })
                 }}
-                className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                className={filterClass}
               />
             </div>
             {hasActiveFilters && (
-              <button
-                onClick={clearFilters}
-                className="flex h-8 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3" />
+              <Button variant="ghost" onClick={clearFilters}>
+                <X />
                 Clear
-              </button>
+              </Button>
             )}
           </div>
         )}
       </div>
 
-      {/* Table */}
-      <div className="flex-1 overflow-y-auto">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 bg-muted/80 text-left text-xs font-medium text-muted-foreground backdrop-blur">
-            <tr>
-              <th className="px-6 py-2 font-medium">Time</th>
-              <th className="px-3 py-2 font-medium">Admin</th>
-              <th className="px-3 py-2 font-medium">Action</th>
-              <th className="px-3 py-2 font-medium">Target</th>
-              <th className="w-8 px-3 py-2" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
+        <DataTable>
+          <THead>
+            <Th>Time</Th>
+            <Th>Admin</Th>
+            <Th>Action</Th>
+            <Th>Target</Th>
+            <Th><span className="sr-only">Details</span></Th>
+          </THead>
+          <TBody>
             {items.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-16 text-center text-sm text-muted-foreground">
+                <td colSpan={5} className="py-16 text-center text-body text-muted-foreground">
                   {loading ? 'Loading…' : 'No audit log entries found'}
                 </td>
               </tr>
@@ -379,21 +317,10 @@ function LogsTab({
                 }
               />
             ))}
-          </tbody>
-        </table>
+          </TBody>
+        </DataTable>
 
-        {hasMore && (
-          <div className="flex justify-center border-t border-border py-4">
-            <button
-              onClick={() => fetchLogs({ offset: nextOffset ?? 0, append: true })}
-              disabled={loading}
-              className="rounded-md bg-muted px-4 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
-            >
-              {loading ? 'Loading…' : 'Load more'}
-            </button>
-          </div>
-        )}
-      </div>
+        {hasMore && <LoadMore loading={loading} onClick={() => fetchLogs({ offset: nextOffset ?? 0, append: true })} />}
     </div>
   )
 }
@@ -422,39 +349,39 @@ function LogEntry({
           expanded && 'bg-muted/30',
         )}
       >
-        <td className="whitespace-nowrap px-6 py-2.5 text-xs text-muted-foreground">
+        <td className="whitespace-nowrap px-4 py-3 text-body-sm text-muted-foreground">
           <Clock className="mr-1 inline size-3" />
           {log.createdAt
             ? formatRelativeDate(log.createdAt)
             : '—'}
         </td>
-        <td className="px-3 py-2.5">
+        <td className="px-4 py-3">
           <div className="flex items-center gap-1.5">
             <User className="size-3 shrink-0 text-muted-foreground" />
-            <span className="text-xs">{log.adminName || log.adminEmail || 'Unknown'}</span>
+            <span className="text-caption">{log.adminName || log.adminEmail || 'Unknown'}</span>
           </div>
         </td>
-        <td className="px-3 py-2.5">
+        <td className="px-4 py-3">
           <span
             className={cn(
-              'inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold',
+              'inline-flex rounded-full px-2 py-0.5 text-micro font-semibold',
               getActionColor(log.action),
             )}
           >
             {log.action.replace(/_/g, ' ')}
           </span>
         </td>
-        <td className="px-3 py-2.5">
-          <span className="text-xs text-muted-foreground">
+        <td className="px-4 py-3">
+          <span className="text-caption text-muted-foreground">
             {log.targetType.replace(/_/g, ' ')}
           </span>
           {log.targetId && (
-            <span className="ml-1.5 font-mono text-[10px] text-muted-foreground/60">
+            <span className="ml-1.5 font-mono text-micro text-muted-foreground/60">
               {log.targetId.slice(0, 8)}…
             </span>
           )}
         </td>
-        <td className="px-3 py-2.5 text-right">
+        <td className="px-4 py-3 text-right">
           {details && (
             expanded ? (
               <ChevronUp className="inline size-3.5 text-muted-foreground" />
@@ -467,7 +394,7 @@ function LogEntry({
       {expanded && details && (
         <tr>
           <td colSpan={5} className="bg-muted/20 px-6 py-3">
-            <div className="grid max-w-2xl grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+            <div className="grid max-w-2xl grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-caption">
               {Object.entries(details).map(([key, value]) => (
                 <DetailRow key={key} label={key} value={value} />
               ))}
@@ -616,25 +543,16 @@ function NotesTab() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      <div className="shrink-0 space-y-3 border-b border-border px-6 py-3">
-        <div className="flex items-center gap-3">
-          <form onSubmit={handleSearch} className="relative flex-1">
-            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search notes…"
-              className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring"
-            />
-          </form>
+    <div>
+        <Toolbar>
+          <SearchField value={search} onChange={setSearch} onSubmit={handleSearch} placeholder="Search notes…" />
           <select
             value={targetTypeFilter}
             onChange={(e) => {
               setTargetTypeFilter(e.target.value)
               fetchNotes({ targetType: e.target.value })
             }}
-            className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+            className={filterClass}
           >
             <option value="all">All targets</option>
             <option value="user">User</option>
@@ -643,33 +561,30 @@ function NotesTab() {
             <option value="workspace">Workspace</option>
             <option value="product">Product</option>
           </select>
-          <button
-            onClick={openCreateForm}
-            className="flex h-8 items-center gap-1.5 rounded-md bg-foreground px-3 text-xs font-medium text-background hover:bg-foreground/90"
-          >
-            <Plus className="size-3" />
-            Add Note
-          </button>
-          <span className="text-xs text-muted-foreground">{total} notes</span>
-        </div>
-      </div>
+          <span className="text-body-sm text-muted-foreground">{total} notes</span>
+          <Button onClick={openCreateForm} variant="brand" className="ml-auto">
+            <Plus />
+            Add note
+          </Button>
+        </Toolbar>
 
-      {showForm && (
-        <div className="shrink-0 border-b border-border bg-muted/30 px-6 py-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">
-              {editingNote ? 'Edit Note' : 'New Internal Note'}
-            </h3>
-            <button
-              onClick={() => setShowForm(false)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3">
+      <Modal
+        open={showForm}
+        onClose={() => setShowForm(false)}
+        busy={saving}
+        title={editingNote ? 'Edit note' : 'Add note'}
+        footer={
+          <PanelActions
+            onCancel={() => setShowForm(false)}
+            onSave={handleSave}
+            saving={saving}
+            disabled={!formContent.trim() || !formTargetType.trim() || !formTargetId.trim()}
+          />
+        }
+      >
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-body-sm font-medium text-foreground">
                 Target Type
               </label>
               <input
@@ -677,11 +592,11 @@ function NotesTab() {
                 onChange={(e) => setFormTargetType(e.target.value)}
                 placeholder="e.g. user, order, nod"
                 disabled={!!editingNote}
-                className="h-8 w-full rounded-md border border-border bg-background px-3 text-sm disabled:opacity-50"
+                className={fieldClass}
               />
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+              <label className="mb-1 block text-body-sm font-medium text-foreground">
                 Target ID
               </label>
               <input
@@ -689,12 +604,12 @@ function NotesTab() {
                 onChange={(e) => setFormTargetId(e.target.value)}
                 placeholder="UUID of the target entity"
                 disabled={!!editingNote}
-                className="h-8 w-full rounded-md border border-border bg-background px-3 font-mono text-sm disabled:opacity-50"
+                className={cn(fieldClass, 'font-mono')}
               />
             </div>
           </div>
           <div className="mt-3">
-            <label className="mb-1 block text-[10px] font-medium text-muted-foreground">
+            <label className="mb-1 block text-body-sm font-medium text-foreground">
               Note Content
             </label>
             <textarea
@@ -702,46 +617,25 @@ function NotesTab() {
               onChange={(e) => setFormContent(e.target.value)}
               rows={3}
               placeholder="Write your internal note here…"
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring"
+              className={textareaFieldClass}
             />
           </div>
-          <div className="mt-3 flex justify-end gap-2">
-            <button
-              onClick={() => setShowForm(false)}
-              className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving || !formContent.trim() || !formTargetType.trim() || !formTargetId.trim()}
-              className="rounded-md bg-foreground px-3 py-1.5 text-xs font-medium text-background hover:bg-foreground/90 disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : editingNote ? 'Update' : 'Save'}
-            </button>
-          </div>
-        </div>
-      )}
+      </Modal>
 
-      <div className="flex-1 overflow-y-auto">
-        {items.length === 0 && loaded && (
-          <div className="py-16 text-center text-sm text-muted-foreground">
-            No internal notes found
-          </div>
-        )}
-        <div className="divide-y divide-border">
+        {items.length === 0 && loaded && <EmptyState icon={StickyNote} title="No notes found" />}
+        {items.length > 0 && <div className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
           {items.map((note) => (
-            <div key={note.id} className="px-6 py-3">
+            <div key={note.id} className="px-4 py-3">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <div className="flex items-center gap-2 text-caption text-muted-foreground">
                     <User className="size-3" />
                     <span>{note.adminName || note.adminEmail || 'Unknown'}</span>
                     <span>·</span>
-                    <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold">
+                    <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-micro font-semibold">
                       {note.targetType.replace(/_/g, ' ')}
                     </span>
-                    <span className="font-mono text-[10px] text-muted-foreground/60">
+                    <span className="font-mono text-micro text-muted-foreground/60">
                       {note.targetId.slice(0, 8)}…
                     </span>
                     <span>·</span>
@@ -749,7 +643,7 @@ function NotesTab() {
                       {note.createdAt ? formatRelativeDate(note.createdAt) : '—'}
                     </span>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap text-sm">{note.content}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-body">{note.content}</p>
                 </div>
                 {(canChangeAnyNote || note.adminId === user.id) && (
                   <div className="flex shrink-0 gap-1">
@@ -758,11 +652,11 @@ function NotesTab() {
                       className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                       title="Edit"
                     >
-                      <FileText className="size-3.5" />
+                      <Pencil className="size-3.5" />
                     </button>
                     <button
                       onClick={() => handleDelete(note.id)}
-                      className="rounded p-1 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+                      className="rounded p-1 text-muted-foreground hover:bg-destructive-soft hover:text-destructive-strong"
                       title="Delete"
                     >
                       <Trash2 className="size-3.5" />
@@ -772,20 +666,9 @@ function NotesTab() {
               </div>
             </div>
           ))}
-        </div>
+        </div>}
 
-        {hasMore && (
-          <div className="flex justify-center border-t border-border py-4">
-            <button
-              onClick={() => fetchNotes({ offset: nextOffset ?? 0, append: true })}
-              disabled={loading}
-              className="rounded-md bg-muted px-4 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
-            >
-              {loading ? 'Loading…' : 'Load more'}
-            </button>
-          </div>
-        )}
-      </div>
+        {hasMore && <LoadMore loading={loading} onClick={() => fetchNotes({ offset: nextOffset ?? 0, append: true })} />}
     </div>
   )
 }

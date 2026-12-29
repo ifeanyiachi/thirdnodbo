@@ -71,7 +71,7 @@ export function RichTextEditor({
     editorProps: {
       attributes: {
         class:
-          'min-h-[5rem] max-h-48 overflow-y-auto px-3 py-2 text-sm text-foreground outline-none prose prose-sm prose-neutral dark:prose-invert max-w-none [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1',
+          'min-h-[5rem] max-h-48 overflow-y-auto px-3 py-2 text-body text-foreground outline-none prose prose-sm prose-neutral max-w-none [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-2 [&_h2]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1',
       },
     },
   })

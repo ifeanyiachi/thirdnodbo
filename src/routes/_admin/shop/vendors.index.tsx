@@ -18,9 +18,13 @@ import { COUNTRY_OPTIONS, getCurrencyForCountry } from '@/lib/country'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
+import { fieldClass, textareaFieldClass } from '@/components/ui/input'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
+import { SidePanel, PanelActions } from '@/components/admin/panel'
+import { toast } from '@/components/ui/sonner'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 export const Route = createFileRoute('/_admin/shop/vendors/')({
   loader: () => getAdminVendors(),
@@ -94,6 +98,8 @@ function VendorsPage() {
       })
       await router.invalidate()
       cancel()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save vendor')
     } finally {
       setIsPending(false)
     }
@@ -116,25 +122,33 @@ function VendorsPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Vendors
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Manage product suppliers and vendors
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Vendors"
+        count={vendors.length}
+        description="Manage product suppliers and vendors"
+        actions={
+          <RequireRole>
+            <Button variant="brand" onClick={openAdd}>
+              <Plus />
+              Add vendor
+            </Button>
+          </RequireRole>
+        }
+      />
 
-      <div className="flex-1 px-8 py-6">
-        {isAdding && (
-          <div className="mb-6 rounded-xl border border-border bg-card p-6">
-            <h3 className="mb-4 text-sm font-semibold text-foreground">
-              Add Vendor
-            </h3>
-            <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Business Name *</label>
+      <SidePanel
+        open={isAdding}
+        onClose={cancel}
+        busy={isPending}
+        title="Add vendor"
+        footer={
+          <PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name} label="Create vendor" />
+        }
+      >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-body font-medium text-foreground">Business Name *</label>
                 <input
                   type="text"
                   value={form.name}
@@ -146,11 +160,11 @@ function VendorsPage() {
                   className={cn(inputClass, nameError && 'border-destructive')}
                 />
                 {nameError && (
-                  <p className="text-xs text-destructive">{nameError}</p>
+                  <p className="text-caption text-destructive">{nameError}</p>
                 )}
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Country *</label>
+                <label className="block text-body font-medium text-foreground">Country *</label>
                 <select
                   value={form.countryCode}
                   onChange={(e) => {
@@ -161,7 +175,7 @@ function VendorsPage() {
                       currencyCode: getCurrencyForCountry(code),
                     })
                   }}
-                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                  className={fieldClass}
                 >
                   {COUNTRY_OPTIONS.map((c) => (
                     <option key={c.code} value={c.code}>
@@ -171,13 +185,13 @@ function VendorsPage() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Currency *</label>
+                <label className="block text-body font-medium text-foreground">Currency *</label>
                 <select
                   value={form.currencyCode}
                   onChange={(e) =>
                     setForm({ ...form, currencyCode: e.target.value })
                   }
-                  className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                  className={fieldClass}
                 >
                   <option value="NGN">NGN</option>
                   <option value="USD">USD</option>
@@ -186,7 +200,7 @@ function VendorsPage() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Contact Name</label>
+                <label className="block text-body font-medium text-foreground">Contact Name</label>
                 <input
                   type="text"
                   value={form.contactName}
@@ -198,7 +212,7 @@ function VendorsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Contact Email</label>
+                <label className="block text-body font-medium text-foreground">Contact Email</label>
                 <input
                   type="email"
                   value={form.contactEmail}
@@ -210,7 +224,7 @@ function VendorsPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Contact Phone</label>
+                <label className="block text-body font-medium text-foreground">Contact Phone</label>
                 <input
                   type="text"
                   value={form.contactPhone}
@@ -221,8 +235,8 @@ function VendorsPage() {
                   className={inputClass}
                 />
               </div>
-              <div className="col-span-3 space-y-1.5">
-                <label className="text-sm font-medium text-foreground">Notes</label>
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="block text-body font-medium text-foreground">Notes</label>
                 <textarea
                   value={form.notes}
                   onChange={(e) =>
@@ -230,58 +244,28 @@ function VendorsPage() {
                   }
                   placeholder="Internal notes about this vendor..."
                   rows={2}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+                  className={textareaFieldClass}
                 />
               </div>
             </div>
-            <div className="mt-4 flex items-center justify-end gap-2">
-              <Button variant="outline" onClick={cancel} disabled={isPending}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSave}
-                disabled={isPending || !form.name}
-              >
-                {isPending ? 'Saving...' : 'Create Vendor'}
-              </Button>
-            </div>
-          </div>
-        )}
+      </SidePanel>
 
-        <div className="mb-4 flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            {vendors.length} {vendors.length === 1 ? 'vendor' : 'vendors'}
-          </p>
-          {!isAdding && (
-            <RequireRole>
-              <Button size="sm" onClick={openAdd} className="gap-1.5">
-                <Plus className="size-3.5" />
-                Add vendor
-              </Button>
-            </RequireRole>
-          )}
-        </div>
-
+      <div className="mt-4">
         {deleteError && (
-          <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive">
+          <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2 text-body text-destructive">
             {deleteError}
           </div>
         )}
 
-        {vendors.length === 0 && !isAdding ? (
-          <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-            <div className="text-center">
-              <Building2 className="mx-auto mb-1 size-5 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No vendors yet</p>
-            </div>
-          </div>
+        {vendors.length === 0 ? (
+          <EmptyState icon={Building2} title="No vendors yet" />
         ) : (
           <div className="rounded-xl border border-border bg-card divide-y divide-border">
             {vendors.map((vendor) => (
               <div key={vendor.id}>
                 {confirmDeleteId === vendor.id ? (
                   <div className="flex items-center gap-4 px-5 py-3.5">
-                    <div className="flex-1 text-sm text-foreground">
+                    <div className="flex-1 text-body text-foreground">
                       Delete <span className="font-medium">{vendor.name}</span>
                       ?
                     </div>
@@ -289,14 +273,14 @@ function VendorsPage() {
                       type="button"
                       onClick={() => handleDelete(vendor.id)}
                       disabled={isPending}
-                      className="text-xs font-semibold text-destructive hover:underline"
+                      className="text-caption font-semibold text-destructive hover:underline"
                     >
                       Yes, delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="text-xs text-muted-foreground hover:underline"
+                      className="text-caption text-muted-foreground hover:underline"
                     >
                       Cancel
                     </button>
@@ -311,10 +295,10 @@ function VendorsPage() {
                       <Building2 className="size-4 text-muted-foreground" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground">
+                      <p className="text-body font-medium text-foreground">
                         {vendor.name}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-caption text-muted-foreground">
                         {COUNTRY_OPTIONS.find(
                           (c) => c.code === vendor.countryCode,
                         )?.name ?? vendor.countryCode}{' '}
@@ -322,18 +306,18 @@ function VendorsPage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1 text-caption text-muted-foreground">
                       <Package className="size-3" />
                       {vendor.productCount}
                     </div>
 
                     {vendor.isActive ? (
-                      <span className="flex items-center gap-1 text-xs text-emerald-600">
+                      <span className="flex items-center gap-1 text-caption text-success-strong">
                         <Eye className="size-3" />
                         Active
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1 text-caption text-muted-foreground">
                         <EyeOff className="size-3" />
                         Inactive
                       </span>
@@ -347,7 +331,7 @@ function VendorsPage() {
                           e.stopPropagation()
                           setConfirmDeleteId(vendor.id)
                         }}
-                        className="flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                        className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -361,6 +345,6 @@ function VendorsPage() {
           </div>
         )}
       </div>
-    </div>
+    </Page>
   )
 }

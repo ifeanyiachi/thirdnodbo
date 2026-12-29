@@ -5,6 +5,7 @@ import { withCode } from '@/components/admin/confirm-code'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/sonner'
 import { getMyAuthenticator, turnOffAuthenticator } from '@/lib/admin-two-factor.functions'
+import { Page, PageHeader } from '@/components/admin/page'
 
 export const Route = createFileRoute('/_admin/security')({
   loader: () => getMyAuthenticator(),
@@ -31,26 +32,26 @@ function SecurityPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Security</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">How you sign in to the admin site</p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Security"
+        description="How you sign in to the admin site"
+      />
 
-      <div className="flex-1 px-8 py-6">
+      <div className="mt-6">
         <div className="max-w-md rounded-xl border border-border bg-card p-6">
-          <h2 className="text-sm font-semibold text-foreground">Authenticator app: {on ? 'on' : 'off'}</h2>
-          <p className="mt-1 mb-4 text-sm text-muted-foreground">
+          <h2 className="text-body font-semibold text-foreground">Authenticator app: {on ? 'on' : 'off'}</h2>
+          <p className="mt-1 mb-4 text-body text-muted-foreground">
             {on
               ? 'You enter a code from your phone when you sign in, and before refunds, store credit, role changes and changes to secrets.'
               : 'Your password is all anyone needs to sign in as you. Turn this on to also ask for a code from your phone.'}
           </p>
           {on ? (
             <>
-              <p className="mb-4 text-sm text-foreground">
+              <p className="mb-4 text-body text-foreground">
                 {backupCodesLeft} backup {backupCodesLeft === 1 ? 'code' : 'codes'} left
               </p>
-              <p className="mb-4 text-xs text-muted-foreground">
+              <p className="mb-4 text-caption text-muted-foreground">
                 For a new phone or new backup codes, turn this off and set it up again.
               </p>
               <Button variant="outline" onClick={handleTurnOff} disabled={pending}>
@@ -62,6 +63,6 @@ function SecurityPage() {
           )}
         </div>
       </div>
-    </div>
+    </Page>
   )
 }

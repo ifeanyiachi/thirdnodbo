@@ -1,15 +1,6 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import {
-  ArrowLeft,
-  Plus,
-  Trash2,
-  Loader2,
-  Star,
-  ImageIcon,
-  Pencil,
-  Building2,
-} from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Star, ImageIcon, Pencil, Building2, Package } from 'lucide-react'
 import {
   getAdminProduct,
   upsertAdminProduct,
@@ -26,11 +17,15 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RichTextEditor } from '@/components/ui/rich-text-editor'
-import { cn } from '@/lib/utils'
+import { cn, formatPrice } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
+import { fieldClass } from '@/components/ui/input'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
+import { Modal, SidePanel, PanelActions } from '@/components/admin/panel'
+import { toast } from '@/components/ui/sonner'
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 type ProductData = Awaited<ReturnType<typeof getAdminProduct>>
 type Variant = ProductData['variants'][number]
@@ -69,34 +64,26 @@ function ProductDetailPage() {
     : { to: '/shop/products' as const }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <div className="flex items-center gap-3">
-          <Link
-            {...backTo}
-            className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" />
+    <Page>
+      <PageHeader
+        back={
+          <Link {...backTo} className="inline-flex items-center gap-1.5 hover:text-foreground">
+            <ArrowLeft className="size-3.5" />
+            {fromVendor ? product.product.vendorName : 'Products'}
           </Link>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              {product.product.name}
-            </h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {product.product.sku || product.product.slug}
-            </p>
-          </div>
-        </div>
-      </div>
+        }
+        title={product.product.name}
+        description={product.product.sku || product.product.slug}
+      />
 
-      <div className="flex-1 px-8 py-6">
+      <div className="mt-6">
         <Tabs defaultValue="details">
-          <TabsList className="mb-6">
+          <TabsList variant="line" className="mb-4">
             <TabsTrigger value="details">Details</TabsTrigger>
             <TabsTrigger value="variants">
               Variants
               {product.variants.length > 0 && (
-                <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-micro font-semibold text-muted-foreground">
                   {product.variants.length}
                 </span>
               )}
@@ -104,7 +91,7 @@ function ProductDetailPage() {
             <TabsTrigger value="images">
               Images
               {product.images.length > 0 && (
-                <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-micro font-semibold text-muted-foreground">
                   {product.images.length}
                 </span>
               )}
@@ -133,7 +120,7 @@ function ProductDetailPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -147,7 +134,8 @@ function DetailsTab({
   const router = useRouter()
   const [isPending, setIsPending] = useState(false)
   const p = product.product
-  const [form, setForm] = useState({
+  const [isEditing, setIsEditing] = useState(false)
+  const savedForm = () => ({
     name: p.name,
     description: p.description ?? '',
     slug: p.slug,
@@ -162,6 +150,9 @@ function DetailsTab({
     displayOrder: p.displayOrder ?? 0,
     categoryIds: product.categoryIds,
   })
+  const [form, setForm] = useState(savedForm)
+  const cancel = () => setIsEditing(false)
+  const categoryNames = categories.filter((c) => product.categoryIds.includes(c.id)).map((c) => c.name)
 
   const vendorCountryName =
     COUNTRY_OPTIONS.find((c) => c.code === p.vendorCountryCode)?.name ??
@@ -191,6 +182,9 @@ function DetailsTab({
         },
       })
       await router.invalidate()
+      setIsEditing(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save product')
     } finally {
       setIsPending(false)
     }
@@ -198,25 +192,69 @@ function DetailsTab({
 
   return (
     <div className="max-w-3xl rounded-xl border border-border bg-card p-6">
+      <div className="mb-5 flex items-center justify-between gap-4">
+        <h2 className="text-title-sm text-foreground">Product details</h2>
+        <RequireRole>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setForm(savedForm())
+              setIsEditing(true)
+            }}
+          >
+            <Pencil />
+            Edit
+          </Button>
+        </RequireRole>
+      </div>
+
       <div className="mb-5 flex items-center gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3">
         <Building2 className="size-4 text-muted-foreground" />
         <div className="flex-1">
           <Link
             to="/shop/vendors/$vendorId"
             params={{ vendorId: p.vendorId! }}
-            className="text-sm font-medium text-foreground hover:underline"
+            className="text-body font-medium text-foreground hover:underline"
           >
             {p.vendorName}
           </Link>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-caption text-muted-foreground">
             {vendorCountryName} &middot; {p.vendorCurrencyCode}
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Name *</label>
+      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
+        <Detail label="Status">{STATUS_LABELS[p.status as ProductStatus]}</Detail>
+        <Detail label="Base price">{formatPrice(p.basePrice, p.vendorCurrencyCode ?? 'NGN')}</Detail>
+        <Detail label="Sale price">{p.salePrice ? formatPrice(p.salePrice, p.vendorCurrencyCode ?? 'NGN') : 'None'}</Detail>
+        <Detail label="Stock">{p.stockQuantity ?? 0}</Detail>
+        <Detail label="Low stock threshold">{p.lowStockThreshold ?? 10}</Detail>
+        <Detail label="Weight">{p.weightGrams ? `${p.weightGrams} g` : 'Not set'}</Detail>
+        <Detail label="SKU">{p.sku || 'Not set'}</Detail>
+        <Detail label="Slug">{p.slug}</Detail>
+        <Detail label="Display order">{p.displayOrder ?? 0}</Detail>
+        <Detail label="Featured">{p.isFeatured ? 'Yes' : 'No'}</Detail>
+        <Detail label="Categories" className="sm:col-span-2">{categoryNames.join(', ') || 'None'}</Detail>
+        <Detail label="Description" className="sm:col-span-3">
+          {plainText(p.description) || 'None'}
+        </Detail>
+      </dl>
+
+      <SidePanel
+        open={isEditing}
+        onClose={cancel}
+        busy={isPending}
+        title="Edit product"
+        className="sm:max-w-2xl"
+        footer={
+          <PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name || !form.basePrice} />
+        }
+      >
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className="block text-body font-medium text-foreground">Name *</label>
           <input
             type="text"
             value={form.name}
@@ -225,7 +263,7 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Slug</label>
+          <label className="block text-body font-medium text-foreground">Slug</label>
           <input
             type="text"
             value={form.slug}
@@ -234,7 +272,7 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">SKU</label>
+          <label className="block text-body font-medium text-foreground">SKU</label>
           <input
             type="text"
             value={form.sku}
@@ -242,8 +280,8 @@ function DetailsTab({
             className={inputClass}
           />
         </div>
-        <div className="col-span-3 space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Description</label>
+        <div className="space-y-1.5 sm:col-span-3">
+          <label className="block text-body font-medium text-foreground">Description</label>
           <RichTextEditor
             value={form.description}
             onChange={(html) =>
@@ -253,7 +291,7 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Base Price ({p.vendorCurrencyCode}) *</label>
+          <label className="block text-body font-medium text-foreground">Base Price ({p.vendorCurrencyCode}) *</label>
           <input
             type="number"
             value={form.basePrice}
@@ -264,7 +302,7 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Sale Price</label>
+          <label className="block text-body font-medium text-foreground">Sale Price</label>
           <input
             type="number"
             value={form.salePrice}
@@ -275,7 +313,7 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Weight (grams)</label>
+          <label className="block text-body font-medium text-foreground">Weight (grams)</label>
           <input
             type="number"
             value={form.weightGrams}
@@ -287,7 +325,7 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Stock Quantity</label>
+          <label className="block text-body font-medium text-foreground">Stock Quantity</label>
           <input
             type="number"
             value={form.stockQuantity}
@@ -299,7 +337,7 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Low Stock Threshold</label>
+          <label className="block text-body font-medium text-foreground">Low Stock Threshold</label>
           <input
             type="number"
             value={form.lowStockThreshold}
@@ -311,13 +349,13 @@ function DetailsTab({
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Status</label>
+          <label className="block text-body font-medium text-foreground">Status</label>
           <select
             value={form.status}
             onChange={(e) =>
               setForm({ ...form, status: e.target.value as ProductStatus })
             }
-            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+            className={fieldClass}
           >
             {(Object.keys(STATUS_LABELS) as ProductStatus[]).map((s) => (
               <option key={s} value={s}>
@@ -327,7 +365,7 @@ function DetailsTab({
           </select>
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-foreground">Display Order</label>
+          <label className="block text-body font-medium text-foreground">Display Order</label>
           <input
             type="number"
             value={form.displayOrder}
@@ -338,8 +376,8 @@ function DetailsTab({
           />
         </div>
         {categories.length > 0 && (
-          <div className="col-span-3 space-y-1.5">
-            <label className="text-sm font-medium text-foreground">Categories</label>
+          <div className="space-y-1.5 sm:col-span-3">
+            <label className="block text-body font-medium text-foreground">Categories</label>
             <div className="flex flex-wrap gap-2">
               {categories.map((cat) => (
                 <label key={cat.id} className="flex items-center gap-1.5">
@@ -354,45 +392,50 @@ function DetailsTab({
                           : form.categoryIds.filter((c: string) => c !== cat.id),
                       })
                     }}
-                    className="rounded border-border"
+                    className="size-4 accent-brand"
                   />
-                  <span className="text-sm text-foreground">{cat.name}</span>
+                  <span className="text-body text-foreground">{cat.name}</span>
                 </label>
               ))}
             </div>
           </div>
         )}
       </div>
-      <div className="mt-5 flex items-center justify-between border-t border-border pt-5">
-        <label className="flex items-center gap-2">
+        <label className="mt-4 flex items-center gap-2">
           <input
             type="checkbox"
             checked={form.isFeatured}
-            onChange={(e) =>
-              setForm({ ...form, isFeatured: e.target.checked })
-            }
-            className="rounded border-border"
+            onChange={(e) => setForm({ ...form, isFeatured: e.target.checked })}
+            className="size-4 accent-brand"
           />
-          <span className="text-sm text-foreground">Featured</span>
+          <span className="text-body text-foreground">Featured</span>
         </label>
-        <RequireRole>
-          <Button
-            onClick={handleSave}
-            disabled={isPending || !form.name || !form.basePrice}
-          >
-            {isPending ? (
-              <>
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              'Save Changes'
-            )}
-          </Button>
-        </RequireRole>
-      </div>
+      </SidePanel>
     </div>
   )
+}
+
+function Detail({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={className}>
+      <dt className="text-body-sm text-muted-foreground">{label}</dt>
+      <dd className="break-words whitespace-pre-line text-foreground">{children}</dd>
+    </div>
+  )
+}
+
+/** The description is saved as HTML. Shown here as text only, so nothing in it can run. */
+function plainText(html: string | null) {
+  return (html ?? '')
+    .replace(/<\/(p|li|h\d)>|<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .trim()
 }
 
 function VariantsTab({
@@ -460,6 +503,8 @@ function VariantsTab({
       })
       await router.invalidate()
       cancel()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save variant')
     } finally {
       setIsPending(false)
     }
@@ -478,14 +523,16 @@ function VariantsTab({
 
   return (
     <div className="max-w-3xl">
-      {isAdding && (
-        <div className="mb-5 rounded-xl border border-border bg-card p-5">
-          <h3 className="mb-3 text-sm font-semibold text-foreground">
-            {editId ? 'Edit Variant' : 'Add Variant'}
-          </h3>
-          <div className="grid grid-cols-3 gap-4">
+      <Modal
+        open={isAdding}
+        onClose={cancel}
+        busy={isPending}
+        title={editId ? 'Edit variant' : 'Add variant'}
+        footer={<PanelActions onCancel={cancel} onSave={handleSave} saving={isPending} disabled={!form.name} />}
+      >
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Name *</label>
+              <label className="block text-body font-medium text-foreground">Name *</label>
               <input
                 type="text"
                 value={form.name}
@@ -495,7 +542,7 @@ function VariantsTab({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">SKU</label>
+              <label className="block text-body font-medium text-foreground">SKU</label>
               <input
                 type="text"
                 value={form.sku}
@@ -505,7 +552,7 @@ function VariantsTab({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Price Adjustment</label>
+              <label className="block text-body font-medium text-foreground">Price Adjustment</label>
               <input
                 type="number"
                 value={form.priceAdjustment}
@@ -517,7 +564,7 @@ function VariantsTab({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Stock</label>
+              <label className="block text-body font-medium text-foreground">Stock</label>
               <input
                 type="number"
                 value={form.stockQuantity}
@@ -529,7 +576,7 @@ function VariantsTab({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Weight (grams)</label>
+              <label className="block text-body font-medium text-foreground">Weight (grams)</label>
               <input
                 type="number"
                 value={form.weightGrams}
@@ -541,50 +588,31 @@ function VariantsTab({
               />
             </div>
           </div>
-          <div className="mt-4 flex items-center justify-between">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={form.isActive}
-                onChange={(e) =>
-                  setForm({ ...form, isActive: e.target.checked })
-                }
-                className="rounded border-border"
-              />
-              <span className="text-sm text-foreground">Active</span>
-            </label>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={cancel} disabled={isPending}>
-                Cancel
-              </Button>
-              <Button onClick={handleSave} disabled={isPending || !form.name}>
-                {isPending ? 'Saving...' : 'Save'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+        <label className="mt-4 flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={form.isActive}
+            onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+            className="size-4 accent-brand"
+          />
+          <span className="text-body text-foreground">Active</span>
+        </label>
+      </Modal>
 
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {variants.length} {variants.length === 1 ? 'variant' : 'variants'}
         </p>
-        {!isAdding && (
-          <RequireRole>
-            <Button size="sm" onClick={openAdd} className="gap-1.5">
-              <Plus className="size-3.5" />
-              Add variant
-            </Button>
-          </RequireRole>
-        )}
+        <RequireRole>
+          <Button variant="brand" onClick={openAdd}>
+            <Plus />
+            Add variant
+          </Button>
+        </RequireRole>
       </div>
 
-      {variants.length === 0 && !isAdding ? (
-        <div className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-          <p className="text-sm text-muted-foreground">
-            No variants — product sells as a single item
-          </p>
-        </div>
+      {variants.length === 0 ? (
+        <EmptyState icon={Package} title="No variants" description="This product sells as a single item." />
       ) : (
         <div className="rounded-xl border border-border bg-card divide-y divide-border">
           {variants.map((v) => (
@@ -593,8 +621,8 @@ function VariantsTab({
               className="group flex items-center gap-4 px-5 py-3"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">{v.name}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-body font-medium text-foreground">{v.name}</p>
+                <p className="text-caption text-muted-foreground">
                   {v.sku || 'No SKU'}
                   {' · '}
                   {Number(v.priceAdjustment) > 0 ? '+' : ''}
@@ -603,39 +631,39 @@ function VariantsTab({
               </div>
               <span
                 className={cn(
-                  'text-xs tabular-nums',
+                  'text-caption tabular-nums',
                   (v.stockQuantity ?? 0) <= 0
-                    ? 'text-red-600 font-medium'
+                    ? 'text-destructive-strong font-medium'
                     : 'text-muted-foreground',
                 )}
               >
                 Stock: {v.stockQuantity ?? 0}
               </span>
-              <Badge variant={v.isActive ? 'secondary' : 'outline'} className="text-[10px]">
+              <Badge variant={v.isActive ? 'secondary' : 'outline'} className="text-micro">
                 {v.isActive ? 'Active' : 'Inactive'}
               </Badge>
               {confirmDeleteId === v.id ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-destructive">Delete?</span>
+                  <span className="text-caption text-destructive">Delete?</span>
                   <button
                     type="button"
                     onClick={() => handleDelete(v.id)}
                     disabled={isPending}
-                    className="text-xs font-semibold text-destructive hover:underline"
+                    className="text-caption font-semibold text-destructive hover:underline"
                   >
                     Yes
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(null)}
-                    className="text-xs text-muted-foreground hover:underline"
+                    className="text-caption text-muted-foreground hover:underline"
                   >
                     No
                   </button>
                 </div>
               ) : (
                 <RequireRole>
-                  <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="flex gap-1 ">
                     <button
                       type="button"
                       onClick={() => openEdit(v)}
@@ -691,6 +719,8 @@ function ImagesTab({
       setImageUrl('')
       setAltText('')
       setIsAdding(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to add image')
     } finally {
       setIsPending(false)
     }
@@ -726,12 +756,23 @@ function ImagesTab({
 
   return (
     <div className="max-w-3xl">
-      {isAdding && (
-        <div className="mb-5 rounded-xl border border-border bg-card p-5">
-          <h3 className="mb-3 text-sm font-semibold text-foreground">
-            Add Image
-          </h3>
-          <div className="grid grid-cols-2 gap-4">
+      <Modal
+        open={isAdding}
+        onClose={() => setIsAdding(false)}
+        busy={isPending}
+        title="Add image"
+        footer={
+          <PanelActions
+            onCancel={() => setIsAdding(false)}
+            onSave={handleAdd}
+            saving={isPending}
+            disabled={!imageUrl}
+            label="Add image"
+            savingLabel="Adding..."
+          />
+        }
+      >
+          <div className="grid gap-4">
             <ImageUploader
               label="Image"
               value={imageUrl}
@@ -740,7 +781,7 @@ function ImagesTab({
               required
             />
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Alt Text</label>
+              <label className="block text-body font-medium text-foreground">Alt Text</label>
               <input
                 type="text"
                 value={altText}
@@ -750,48 +791,24 @@ function ImagesTab({
               />
             </div>
           </div>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setIsAdding(false)}
-              disabled={isPending}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleAdd} disabled={isPending || !imageUrl}>
-              {isPending ? 'Adding...' : 'Add Image'}
-            </Button>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {images.length} {images.length === 1 ? 'image' : 'images'}
         </p>
-        {!isAdding && (
-          <RequireRole>
-            <Button
-              size="sm"
-              onClick={() => setIsAdding(true)}
-              className="gap-1.5"
-            >
-              <Plus className="size-3.5" />
-              Add image
-            </Button>
-          </RequireRole>
-        )}
+        <RequireRole>
+          <Button variant="brand" onClick={() => setIsAdding(true)}>
+            <Plus />
+            Add image
+          </Button>
+        </RequireRole>
       </div>
 
-      {images.length === 0 && !isAdding ? (
-        <div className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-          <div className="text-center">
-            <ImageIcon className="mx-auto mb-1 size-5 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">No images yet</p>
-          </div>
-        </div>
+      {images.length === 0 ? (
+        <EmptyState icon={ImageIcon} title="No images yet" />
       ) : (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {images.map((img) => (
             <div
               key={img.id}
@@ -806,17 +823,17 @@ function ImagesTab({
                   className="h-full w-full object-cover"
                 />
                 {img.isPrimary && (
-                  <span className="absolute left-2 top-2 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-semibold text-background">
+                  <span className="absolute left-2 top-2 rounded-full bg-foreground px-2 py-0.5 text-micro font-semibold text-background">
                     Primary
                   </span>
                 )}
               </div>
               <div className="flex items-center justify-between p-2.5">
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="truncate text-caption text-muted-foreground">
                   {img.altText || 'No alt text'}
                 </p>
                 <RequireRole>
-                  <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="flex gap-1 ">
                     {!img.isPrimary && (
                       <button
                         type="button"
@@ -834,14 +851,14 @@ function ImagesTab({
                           type="button"
                           onClick={() => handleDelete(img.id)}
                           disabled={isPending}
-                          className="text-[10px] font-semibold text-destructive hover:underline"
+                          className="text-micro font-semibold text-destructive hover:underline"
                         >
                           Yes
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="text-[10px] text-muted-foreground hover:underline"
+                          className="text-micro text-muted-foreground hover:underline"
                         >
                           No
                         </button>

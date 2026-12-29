@@ -4,8 +4,9 @@ import { Plus, X } from 'lucide-react'
 import { removeDeliveryPrices, saveDeliveryPrices } from '@/lib/admin-shipping.functions'
 import { formatDays, parseDays, type DeliveryRate, type PlacePrice } from '@/lib/delivery-prices'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { fieldClass } from '@/components/ui/input'
+import { SidePanel } from '@/components/admin/panel'
 
 // Spelled as the main app's checkout lists them (country-state-city): prices match by name.
 const NIGERIAN_STATES = [
@@ -24,7 +25,7 @@ export type EditTarget =
 type Row = { key: string; area: string; standard: string; standardDays: string; express: string; expressDays: string }
 
 const inputClass =
-  'h-10 w-full min-w-0 rounded-lg border border-border bg-transparent px-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-ring'
+  fieldClass
 const areaGrid = 'grid grid-cols-[minmax(0,1fr)_92px_68px_92px_68px_32px] items-center gap-2'
 
 function toRow(place?: PlacePrice | null): Row {
@@ -57,7 +58,7 @@ function readPlace(row: Row, area: string | null, where: string) {
   return { area, standard, express: readRate(row.express, row.expressDays, `${where} express`) }
 }
 
-export function StatePricesDialog({
+export function StatePricesPanel({
   country,
   countryName,
   target,
@@ -123,18 +124,49 @@ export function StatePricesDialog({
     setAreas((rows) => rows.map((r) => (r.key === key ? { ...r, ...update } : r)))
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
-      <DialogContent className="top-0 right-0 left-auto flex h-dvh max-w-full translate-x-0 translate-y-0 flex-col gap-0 p-0 text-sm sm:max-w-[660px]">
-        <div className="border-b border-border px-6 py-5">
-          <DialogTitle className="text-lg font-semibold text-foreground">{title}</DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {target.kind === 'others' ? `Every state in ${countryName} you haven’t added` : countryName}
-          </p>
+    <SidePanel
+      open
+      onClose={onClose}
+      busy={pending}
+      title={title}
+      description={target.kind === 'others' ? `Every state in ${countryName} you haven’t added` : countryName}
+      className="sm:max-w-2xl"
+      footer={
+        <div className="w-full space-y-3">
+          {error && <p role="alert" className="text-body text-destructive">{error}</p>}
+          <div className="flex items-center justify-between gap-3">
+            {places.length === 0 ? (
+              <span />
+            ) : confirmRemove ? (
+              <span className="flex items-center gap-3 text-body">
+                {target.kind === 'others' ? 'Stop delivering to states you haven’t added?' : 'It will use the “All other states” price.'}
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void run(() => removeDeliveryPrices({ data: { country, state } }))}
+                  className="font-medium text-destructive hover:underline"
+                >
+                  Remove
+                </button>
+              </span>
+            ) : (
+              <button type="button" onClick={() => setConfirmRemove(true)} className="text-body text-destructive underline underline-offset-4">
+                {target.kind === 'others' ? 'Remove price' : 'Remove state'}
+              </button>
+            )}
+            <div className="flex shrink-0 gap-2">
+              <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Cancel</Button>
+              <Button variant="brand" type="submit" form="state-prices" disabled={pending}>
+                {pending ? 'Saving...' : target.kind === 'add' ? 'Add state' : 'Save'}
+              </Button>
+            </div>
+          </div>
         </div>
-
+      }
+    >
         <form
           id="state-prices"
-          className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6"
+          className="flex flex-col gap-6"
           onSubmit={(e) => {
             e.preventDefault()
             void run(async () => {
@@ -155,7 +187,7 @@ export function StatePricesDialog({
               ) : (
                 <>
                   <input id="new-state" value={newState} onChange={(e) => setNewState(e.target.value)} maxLength={80} className={inputClass} />
-                  <p className="text-xs text-muted-foreground">Spell it exactly as the checkout’s state list does, or the price won’t be found.</p>
+                  <p className="text-caption text-muted-foreground">Spell it exactly as the checkout’s state list does, or the price won’t be found.</p>
                 </>
               )}
             </div>
@@ -171,12 +203,12 @@ export function StatePricesDialog({
                 ].map(({ value, label, note }) => (
                   <label
                     key={label}
-                    className={cn('flex cursor-pointer gap-2.5 rounded-xl border p-3.5', byArea === value ? 'border-foreground' : 'border-border')}
+                    className={cn('flex cursor-pointer gap-2.5 rounded-xl border p-3.5', byArea === value ? 'border-brand bg-brand-soft' : 'border-border')}
                   >
-                    <input type="radio" name="mode" checked={byArea === value} onChange={() => setByArea(value)} className="mt-0.5 size-4 accent-foreground" />
+                    <input type="radio" name="mode" checked={byArea === value} onChange={() => setByArea(value)} className="mt-0.5 size-4 accent-brand" />
                     <span>
                       <span className="block font-medium text-foreground">{label}</span>
-                      <span className="block text-xs text-muted-foreground">{note}</span>
+                      <span className="block text-caption text-muted-foreground">{note}</span>
                     </span>
                   </label>
                 ))}
@@ -192,7 +224,7 @@ export function StatePricesDialog({
                 ['express', 'Express ₦ (optional)', ''],
                 ['expressDays', 'Express days', ''],
               ] as const).map(([field, label, placeholder]) => (
-                <label key={field} className="space-y-1.5 text-xs font-medium text-foreground">
+                <label key={field} className="space-y-1.5 text-caption font-medium text-foreground">
                   <span className="block">{label}</span>
                   <input
                     value={one[field]}
@@ -205,8 +237,8 @@ export function StatePricesDialog({
               ))}
             </div>
           ) : (
-            <div className="min-w-[540px] space-y-3">
-              <div className={cn(areaGrid, 'text-xs text-muted-foreground')} aria-hidden="true">
+            <div className="-mx-1 space-y-3 overflow-x-auto px-1 *:min-w-[540px]">
+              <div className={cn(areaGrid, 'text-caption text-muted-foreground')} aria-hidden="true">
                 <span>Area</span><span>Standard ₦</span><span>Days</span><span>Express ₦</span><span>Days</span>
               </div>
               {areas.map((row, i) => (
@@ -238,11 +270,11 @@ export function StatePricesDialog({
                 <div className={areaGrid}>
                   <span className="font-medium text-foreground">
                     Anywhere else{state ? ` in ${state}` : ''}
-                    <span className="block text-xs font-normal text-muted-foreground">Optional</span>
+                    <span className="block text-caption font-normal text-muted-foreground">Optional</span>
                   </span>
                   <RateInputs row={elsewhere} name="Anywhere else" onChange={(update) => setElsewhere({ ...elsewhere, ...update })} />
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-caption text-muted-foreground">
                   Without a price here, someone whose area isn’t listed can’t order.
                 </p>
               </div>
@@ -250,44 +282,13 @@ export function StatePricesDialog({
           )}
 
           {dropped.length > 0 && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               Checkout also offers {dropped.join(', ')} here. Saving removes it: only Standard and Express are kept.
             </p>
           )}
         </form>
 
-        <div className="space-y-3 border-t border-border px-6 py-4">
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="flex items-center justify-between gap-3">
-            {places.length === 0 ? (
-              <span />
-            ) : confirmRemove ? (
-              <span className="flex items-center gap-3 text-sm">
-                {target.kind === 'others' ? 'Stop delivering to states you haven’t added?' : 'It will use the “All other states” price.'}
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => void run(() => removeDeliveryPrices({ data: { country, state } }))}
-                  className="font-medium text-destructive hover:underline"
-                >
-                  Remove
-                </button>
-              </span>
-            ) : (
-              <button type="button" onClick={() => setConfirmRemove(true)} className="text-sm text-destructive underline underline-offset-4">
-                {target.kind === 'others' ? 'Remove price' : 'Remove state'}
-              </button>
-            )}
-            <div className="flex shrink-0 gap-2">
-              <Button type="button" variant="outline" size="lg" onClick={onClose} disabled={pending}>Cancel</Button>
-              <Button type="submit" form="state-prices" size="lg" disabled={pending}>
-                {pending ? 'Saving...' : target.kind === 'add' ? 'Add state' : 'Save'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    </SidePanel>
   )
 }
 

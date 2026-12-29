@@ -1,6 +1,7 @@
 import { ArrowRightLeft, Trash2 } from 'lucide-react'
 import { COUNTRY_OPTIONS } from '@/lib/country'
 import { Button } from '@/components/ui/button'
+import { filterClass } from '@/components/ui/input'
 
 type VendorOption = {
   id: string
@@ -33,7 +34,7 @@ export function BulkActionBar({
 }: BulkActionBarProps) {
   return (
     <div className="mb-4 flex items-center gap-3 rounded-lg border border-border bg-muted/30 px-4 py-2.5">
-      <span className="text-sm font-medium text-foreground">
+      <span className="text-body font-medium text-foreground">
         {selectedCount} selected
       </span>
       <div className="h-4 w-px bg-border" />
@@ -42,7 +43,7 @@ export function BulkActionBar({
           <select
             value={bulkTargetVendorId}
             onChange={(e) => setBulkTargetVendorId(e.target.value)}
-            className="h-7 rounded border border-border bg-background px-2 text-xs"
+            className={filterClass}
           >
             <option value="">Select vendor</option>
             {otherVendors.map((v) => (
@@ -51,9 +52,9 @@ export function BulkActionBar({
               </option>
             ))}
           </select>
-          <Button
+          <Button variant="brand"
             size="sm"
-            className="h-7 text-xs"
+            className="h-7 text-caption"
             onClick={onBulkTransfer}
             disabled={isPending || !bulkTargetVendorId}
           >
@@ -62,28 +63,28 @@ export function BulkActionBar({
           <button
             type="button"
             onClick={() => setBulkAction(null)}
-            className="text-xs text-muted-foreground hover:underline"
+            className="text-caption text-muted-foreground hover:underline"
           >
             Cancel
           </button>
         </div>
       ) : bulkAction === 'delete' ? (
         <div className="flex items-center gap-2">
-          <span className="text-xs text-destructive">
+          <span className="text-caption text-destructive">
             Delete {selectedCount} {selectedCount === 1 ? 'product' : 'products'}?
           </span>
           <button
             type="button"
             onClick={onBulkDelete}
             disabled={isPending}
-            className="text-xs font-semibold text-destructive hover:underline"
+            className="text-caption font-semibold text-destructive hover:underline"
           >
             {isPending ? 'Deleting...' : 'Yes, delete'}
           </button>
           <button
             type="button"
             onClick={() => setBulkAction(null)}
-            className="text-xs text-muted-foreground hover:underline"
+            className="text-caption text-muted-foreground hover:underline"
           >
             Cancel
           </button>
@@ -93,7 +94,7 @@ export function BulkActionBar({
           <Button
             size="sm"
             variant="outline"
-            className="h-7 gap-1.5 text-xs"
+            className="h-7 gap-1.5 text-caption"
             onClick={() => setBulkAction('transfer')}
           >
             <ArrowRightLeft className="size-3" />
@@ -102,7 +103,7 @@ export function BulkActionBar({
           <Button
             size="sm"
             variant="outline"
-            className="h-7 gap-1.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="h-7 gap-1.5 text-caption text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setBulkAction('delete')}
           >
             <Trash2 className="size-3" />

@@ -37,10 +37,10 @@ export function Toaster() {
         <div
           key={t.id}
           className={cn(
-            'flex items-center gap-2.5 rounded-lg border px-4 py-3 shadow-lg text-sm animate-in slide-in-from-top-2 fade-in duration-200',
+            'flex items-center gap-2.5 rounded-lg border px-4 py-3 shadow-lg text-body animate-in slide-in-from-top-2 fade-in duration-200',
             t.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
-              : 'border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200',
+              ? 'border-success/30 bg-success-soft text-success-strong'
+              : 'border-destructive/30 bg-destructive-soft text-destructive-strong',
           )}
         >
           {t.type === 'success' ? (

@@ -4,10 +4,13 @@ import { Pencil, Plus } from 'lucide-react'
 import { getDeliveryPrices, getNodCopyPrices } from '@/lib/admin-shipping.functions'
 import { formatDays, type CountryPrices, type DeliveryRate, type PlacePrice } from '@/lib/delivery-prices'
 import { NodCopyPricesSection } from '@/components/admin/shop/nod-copy-prices-section'
-import { StatePricesDialog, type EditTarget } from '@/components/admin/shop/state-prices-dialog'
+import { StatePricesPanel, type EditTarget } from '@/components/admin/shop/state-prices-dialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
+import { filterClass } from '@/components/ui/input'
+import { Page, PageHeader } from '@/components/admin/page'
+import { chipVariants } from '@/components/ui/chip'
 
 export const Route = createFileRoute('/_admin/shop/shipping')({
   loader: async () => {
@@ -47,17 +50,17 @@ function ShippingPage() {
   const prices: CountryPrices = countries.find((c) => c.country === selected) ?? { country: selected, states: [], allOthers: null }
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="shrink-0 border-b border-border px-8 py-5">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Shipping</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">Prices for nod copies and for delivery, by state</p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Shipping"
+        description="Prices for nod copies and for delivery, by state"
+      />
 
-      <div className="flex-1 px-8 py-6">
+      <div className="mt-6">
         <NodCopyPricesSection prices={copyPrices} />
 
-        <h2 className="text-base font-semibold text-foreground">Delivery prices</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">What senders pay to deliver a gift, by state.</p>
+        <h2 className="text-body-lg font-semibold text-foreground">Delivery prices</h2>
+        <p className="mt-0.5 text-body text-muted-foreground">What senders pay to deliver a gift, by state.</p>
 
         <div role="group" aria-label="Country" className="mt-4 flex flex-wrap items-center gap-2">
           {codes.map((code) => (
@@ -66,10 +69,7 @@ function ShippingPage() {
               type="button"
               aria-pressed={code === selected}
               onClick={() => setSelected(code)}
-              className={cn(
-                'h-9 rounded-full border px-3.5 text-sm font-medium',
-                code === selected ? 'border-foreground bg-foreground text-background' : 'border-border text-foreground hover:bg-muted',
-              )}
+              className={chipVariants({ selected: code === selected })}
             >
               {countryName(code)}
             </button>
@@ -82,7 +82,7 @@ function ShippingPage() {
                 setAdded([...added, e.target.value])
                 setSelected(e.target.value)
               }}
-              className="h-9 rounded-full border border-border bg-background px-3 text-sm font-medium text-foreground"
+              className={filterClass}
             >
               <option value="">Add country…</option>
               {COUNTRIES.filter((c) => !codes.includes(c.code)).map((c) => (
@@ -93,22 +93,22 @@ function ShippingPage() {
         </div>
 
         <div className="mt-6 mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-foreground">States in {countryName(selected)}</h3>
+          <h3 className="text-body font-semibold text-foreground">States in {countryName(selected)}</h3>
           <RequireRole>
-            <Button size="lg" onClick={() => setEditing({ kind: 'add' })}>
+            <Button variant="brand" onClick={() => setEditing({ kind: 'add' })}>
               <Plus />
               Add state
             </Button>
           </RequireRole>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm tabular-nums">
+        <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
+          <table className="w-full text-body tabular-nums">
             <thead>
-              <tr className="border-b border-border text-xs text-muted-foreground">
-                <th scope="col" className="px-4 py-2.5 text-left font-medium">State</th>
-                <th scope="col" className="px-4 py-2.5 text-right font-medium">Standard</th>
-                <th scope="col" className="px-4 py-2.5 text-right font-medium">Express</th>
+              <tr className="border-b border-border bg-muted/40 text-eyebrow text-muted-foreground uppercase">
+                <th scope="col" className="px-4 py-2.5 text-left">State</th>
+                <th scope="col" className="px-4 py-2.5 text-right">Standard</th>
+                <th scope="col" className="px-4 py-2.5 text-right">Express</th>
                 <th scope="col" className="w-28"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -138,7 +138,7 @@ function ShippingPage() {
       </div>
 
       {editing && (
-        <StatePricesDialog
+        <StatePricesPanel
           country={selected}
           countryName={countryName(selected)}
           target={editing}
@@ -146,7 +146,7 @@ function ShippingPage() {
           onClose={() => setEditing(null)}
         />
       )}
-    </div>
+    </Page>
   )
 }
 
@@ -167,13 +167,13 @@ function PriceRow({
     <tr className={cn('border-b border-border last:border-b-0', className)}>
       <th scope="row" className="px-4 py-3 text-left font-medium text-foreground">
         {name}
-        <span className="block text-xs font-normal text-muted-foreground">{note}</span>
+        <span className="block text-caption font-normal text-muted-foreground">{note}</span>
       </th>
       <PriceCell rates={places.map((p) => p.standard)} />
       <PriceCell rates={places.map((p) => p.express)} />
       <td className="px-4 py-3 text-right">
         <RequireRole>
-          <Button variant="ghost" onClick={onEdit} aria-label={`${places.length > 0 ? 'Edit' : 'Set a price for'} ${name}`}>
+          <Button variant="ghost" size="sm" onClick={onEdit} aria-label={`${places.length > 0 ? 'Edit' : 'Set a price for'} ${name}`}>
             {places.length > 0 ? <><Pencil />Edit</> : 'Set a price'}
           </Button>
         </RequireRole>
@@ -191,7 +191,7 @@ function PriceCell({ rates }: { rates: (DeliveryRate | null)[] }) {
   return (
     <td className="px-4 py-3 text-right text-foreground">
       {rates.length > 1 && 'from '}₦{Number(lowest.price).toLocaleString('en-NG')}
-      {days && <span className="block text-xs text-muted-foreground">{days} {days === '1' ? 'day' : 'days'}</span>}
+      {days && <span className="block text-caption text-muted-foreground">{days} {days === '1' ? 'day' : 'days'}</span>}
     </td>
   )
 }

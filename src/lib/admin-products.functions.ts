@@ -10,10 +10,13 @@ import {
   products,
   productVariants,
   productImages,
+  productCategories,
   productCategoryAssignments,
   vendors,
   productStatusEnum,
 } from './db/schema'
+import { MAX_IMPORT_ROWS, PRODUCT_COLUMN_KEYS, type ProductColumn } from './product-csv'
+import { STATUS_NAMES, categoryPaths, checkImport, groupBy, runImport } from './services/product-import'
 import { escapeLike } from './utils'
 
 type ProductStatus = 'draft' | 'active' | 'out_of_stock' | 'archived'
@@ -24,34 +27,40 @@ const productStatusValues = z.enum(
 
 const PAGE_SIZE = 25
 
+const listFilters = { search, status: filter, categoryId: filter }
+
+function matching(filters: { search?: string; status?: string; categoryId?: string }) {
+  const conditions = [isNull(products.deletedAt)]
+
+  if (filters.status && filters.status !== 'all') {
+    conditions.push(eq(products.status, filters.status as ProductStatus))
+  }
+
+  if (filters.search?.trim()) {
+    const term = `%${escapeLike(filters.search.trim())}%`
+    conditions.push(
+      sql`(${ilike(products.name, term)} OR ${ilike(products.sku, term)})`,
+    )
+  }
+
+  if (filters.categoryId) {
+    const productIdsInCategory = db
+      .select({ productId: productCategoryAssignments.productId })
+      .from(productCategoryAssignments)
+      .where(eq(productCategoryAssignments.categoryId, filters.categoryId))
+
+    conditions.push(inArray(products.id, productIdsInCategory))
+  }
+
+  return and(...conditions)
+}
+
 export const getAdminProducts = createServerFn({ method: 'GET' })
-  .validator(checked(z.object({ search, status: filter, categoryId: filter, offset })))
+  .validator(checked(z.object({ ...listFilters, offset })))
   .handler(async ({ data: filters }) => {
     await requireAdmin('support_agent')
 
-    const conditions = [isNull(products.deletedAt)]
-
-    if (filters.status && filters.status !== 'all') {
-      conditions.push(eq(products.status, filters.status as ProductStatus))
-    }
-
-    if (filters.search?.trim()) {
-      const term = `%${escapeLike(filters.search.trim())}%`
-      conditions.push(
-        sql`(${ilike(products.name, term)} OR ${ilike(products.sku, term)})`,
-      )
-    }
-
-    if (filters.categoryId) {
-      const productIdsInCategory = db
-        .select({ productId: productCategoryAssignments.productId })
-        .from(productCategoryAssignments)
-        .where(eq(productCategoryAssignments.categoryId, filters.categoryId))
-
-      conditions.push(inArray(products.id, productIdsInCategory))
-    }
-
-    const where = and(...conditions)
+    const where = matching(filters)
 
     const variantCountSq = db
       .select({
@@ -94,7 +103,7 @@ export const getAdminProducts = createServerFn({ method: 'GET' })
         )
         .leftJoin(variantCountSq, eq(variantCountSq.productId, products.id))
         .where(where)
-        .orderBy(desc(products.createdAt))
+        .orderBy(desc(products.createdAt), desc(products.id))
         .limit(PAGE_SIZE + 1)
         .offset(filters.offset ?? 0),
       db.select({ value: count() }).from(products).where(where),
@@ -288,6 +297,86 @@ export const upsertAdminProduct = createServerFn({ method: 'POST' })
     })
 
     return { id: result.id }
+  })
+
+/** Every product the list shows, in the import's layout. In parts, so a big shop fits in the response. */
+const EXPORT_PART = 500
+
+export const getProductsForExport = createServerFn({ method: 'GET' })
+  .validator(checked(z.object({ ...listFilters, offset })))
+  .handler(async ({ data: filters }) => {
+    await requireAdmin('support_agent')
+
+    const start = filters.offset ?? 0
+    const found = await db
+      .select({ product: products, vendor: vendors.name })
+      .from(products)
+      .leftJoin(vendors, eq(vendors.id, products.vendorId))
+      // Store credit has a page of its own, and the import can't change it.
+      .where(and(matching(filters), sql`${products.productType} is distinct from 'store_credit'`))
+      .orderBy(asc(products.name), asc(products.id))
+      .limit(EXPORT_PART + 1)
+      .offset(start)
+    const part = found.slice(0, EXPORT_PART)
+    const ids = part.map((r) => r.product.id)
+
+    const [categories, assignments, images] = await Promise.all([
+      db.select().from(productCategories),
+      db.select().from(productCategoryAssignments).where(inArray(productCategoryAssignments.productId, ids)),
+      db.select().from(productImages).where(and(inArray(productImages.productId, ids), eq(productImages.isPrimary, true))),
+    ])
+    const paths = categoryPaths(categories)
+    const categoriesOf = groupBy(assignments, (a) => a.productId)
+    const imageOf = new Map(images.map((i) => [i.productId, i.imageUrl]))
+
+    return {
+      rows: part.map(({ product: p, vendor }): Record<ProductColumn, string> => ({
+        id: p.id,
+        name: p.name,
+        sku: p.sku ?? '',
+        vendor: vendor ?? '',
+        categories: (categoriesOf.get(p.id) ?? []).map((a) => paths.get(a.categoryId)).filter(Boolean).sort().join('; '),
+        description: p.description ?? '',
+        basePrice: p.basePrice,
+        salePrice: p.salePrice ?? '',
+        stockQuantity: String(p.stockQuantity ?? 0),
+        lowStockThreshold: String(p.lowStockThreshold ?? 10),
+        weightGrams: p.weightGrams?.toString() ?? '',
+        status: STATUS_NAMES[p.status ?? 'draft'],
+        isFeatured: p.isFeatured ? 'Yes' : 'No',
+        displayOrder: String(p.displayOrder ?? 0),
+        imageUrl: imageOf.get(p.id) ?? '',
+      })),
+      nextOffset: found.length > EXPORT_PART ? start + EXPORT_PART : null,
+    }
+  })
+
+const importRows = z.object({
+  rows: z
+    .array(
+      z.object({
+        row: z.int().min(2),
+        cells: z.partialRecord(z.enum(PRODUCT_COLUMN_KEYS), z.string().max(50_000)),
+      }),
+    )
+    .min(1)
+    .max(MAX_IMPORT_ROWS),
+})
+
+/** Says what each row would do. Changes nothing. */
+export const checkProductImport = createServerFn({ method: 'POST' })
+  .validator(checked(importRows))
+  .handler(async ({ data }) => {
+    await requireAdmin('admin')
+    return checkImport(db, data.rows)
+  })
+
+/** Saves every row or none. */
+export const importProducts = createServerFn({ method: 'POST' })
+  .validator(checked(importRows))
+  .handler(async ({ data }) => {
+    const { userId } = await requireAdmin('admin')
+    return withTransaction((tx) => runImport(tx, data.rows, userId))
   })
 
 const deleteProductSchema = z.uuid()

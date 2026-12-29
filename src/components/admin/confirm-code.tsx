@@ -72,12 +72,12 @@ export function ConfirmCodeDialog() {
         </DialogDescription>
         <form onSubmit={handleSubmit} className="space-y-4">
           <CodeField id="confirm-code" value={code} onChange={setCode} />
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-body text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => close(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={pending || code.trim().length < 6}>
+            <Button variant="brand" type="submit" disabled={pending || code.trim().length < 6}>
               {pending ? 'Checking...' : 'Confirm'}
             </Button>
           </div>

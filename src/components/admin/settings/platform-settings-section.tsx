@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { Pencil, Loader2, CheckCircle2 } from 'lucide-react'
+import { Pencil, CheckCircle2 } from 'lucide-react'
 import {
   getPlatformSettings,
   updatePlatformSetting,
 } from '@/lib/admin-settings.functions'
 import { Button } from '@/components/ui/button'
+import { textareaFieldClass } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import { Modal, PanelActions, PanelError } from '@/components/admin/panel'
 
 type SettingRow = Awaited<ReturnType<typeof getPlatformSettings>>[number]
 
@@ -14,7 +17,8 @@ export function PlatformSettingsSection({ items, canEdit }: { items: SettingRow[
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
   const [isPending, setIsPending] = useState(false)
-  const [saveResult, setSaveResult] = useState<{ id: string; ok: boolean } | null>(null)
+  const [savedId, setSavedId] = useState<string | null>(null)
+  const [error, setError] = useState('')
 
   function startEdit(item: SettingRow) {
     setEditingId(item.id)
@@ -26,18 +30,21 @@ export function PlatformSettingsSection({ items, canEdit }: { items: SettingRow[
     } catch {
       setEditValue(item.valueJson)
     }
-    setSaveResult(null)
+    setSavedId(null)
+    setError('')
   }
 
   function cancelEdit() {
     setEditingId(null)
     setEditValue('')
-    setSaveResult(null)
+    setSavedId(null)
+    setError('')
   }
 
   async function handleSave(id: string) {
     setIsPending(true)
-    setSaveResult(null)
+    setSavedId(null)
+    setError('')
     try {
       let parsed: unknown
       try {
@@ -46,27 +53,29 @@ export function PlatformSettingsSection({ items, canEdit }: { items: SettingRow[
         parsed = editValue
       }
       await updatePlatformSetting({ data: { id, value: parsed } })
-      setSaveResult({ id, ok: true })
+      setSavedId(id)
       setEditingId(null)
       router.invalidate()
-    } catch {
-      setSaveResult({ id, ok: false })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the setting')
     } finally {
       setIsPending(false)
     }
   }
 
+  const editing = items.find((i) => i.id === editingId)
+
   return (
     <div>
       <div className="mb-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {items.length} setting{items.length !== 1 ? 's' : ''} configured. These values control platform behavior.
           {!canEdit && ' Only a super admin can change them.'}
         </p>
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-12 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border py-12 text-center text-body text-muted-foreground">
           No platform settings found. Run the seed script to populate defaults.
         </div>
       ) : (
@@ -76,69 +85,63 @@ export function PlatformSettingsSection({ items, canEdit }: { items: SettingRow[
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <p className="font-mono text-sm font-medium text-foreground">
+                    <p className="font-mono text-body font-medium text-foreground">
                       {item.key}
                     </p>
-                    {saveResult?.id === item.id && saveResult.ok && (
-                      <span className="flex items-center gap-1 text-[11px] text-emerald-600">
+                    {savedId === item.id && (
+                      <span className="flex items-center gap-1 text-micro text-success-strong">
                         <CheckCircle2 className="size-3" />
                         Saved
                       </span>
                     )}
                   </div>
                   {item.description && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 text-caption text-muted-foreground">
                       {item.description}
                     </p>
                   )}
                 </div>
 
-                {canEdit && item.editable && editingId !== item.id && (
+                {canEdit && item.editable && (
                   <Button
                     size="icon-xs"
                     variant="ghost"
                     onClick={() => startEdit(item)}
-                    className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+                    className="shrink-0 "
                   >
                     <Pencil className="size-3" />
                   </Button>
                 )}
               </div>
 
-              {editingId === item.id ? (
-                <div className="mt-3">
-                  <textarea
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    className="w-full resize-y border border-border bg-background px-3 py-2 font-mono text-xs text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
-                    rows={editValue.includes('\n') ? Math.min(editValue.split('\n').length + 1, 10) : 2}
-                    spellCheck={false}
-                  />
-                  <div className="mt-2 flex items-center gap-2">
-                    <Button
-                      size="xs"
-                      onClick={() => handleSave(item.id)}
-                      disabled={isPending}
-                    >
-                      {isPending ? <Loader2 className="size-3 animate-spin" /> : null}
-                      Save
-                    </Button>
-                    <Button size="xs" variant="ghost" onClick={cancelEdit}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
                 <div className="mt-1.5">
-                  <code className="text-xs text-muted-foreground">
+                  <code className="text-caption text-muted-foreground">
                     {item.valueJson}
                   </code>
                 </div>
-              )}
             </div>
           ))}
         </div>
       )}
+
+      <Modal
+        open={editing !== undefined}
+        onClose={cancelEdit}
+        busy={isPending}
+        title={<span className="font-mono">{editing?.key}</span>}
+        description={editing?.description}
+        footer={<PanelActions onCancel={cancelEdit} onSave={() => editing && handleSave(editing.id)} saving={isPending} />}
+      >
+        <PanelError>{error}</PanelError>
+        <textarea
+          aria-label={`Value of ${editing?.key}`}
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          className={cn(textareaFieldClass, 'resize-y font-mono')}
+          rows={editValue.includes('\n') ? Math.min(editValue.split('\n').length + 1, 16) : 2}
+          spellCheck={false}
+        />
+      </Modal>
     </div>
   )
 }

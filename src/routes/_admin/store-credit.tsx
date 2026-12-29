@@ -29,6 +29,9 @@ import { Route as AdminRoute } from '@/routes/_admin'
 import { cn, formatPrice } from '@/lib/utils'
 import { RequireRole, useHasRole } from '@/components/admin/require-role'
 import { withCode } from '@/components/admin/confirm-code'
+import { fieldClass } from '@/components/ui/input'
+import { Page, PageHeader, EmptyState } from '@/components/admin/page'
+import { Modal, PanelActions, PanelError } from '@/components/admin/panel'
 
 export const Route = createFileRoute('/_admin/store-credit')({
   loader: async () => {
@@ -44,7 +47,7 @@ export const Route = createFileRoute('/_admin/store-credit')({
 })
 
 const inputClass =
-  'w-full rounded-lg border border-border bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-border'
+  fieldClass
 
 type ProductStatus = 'draft' | 'active' | 'archived'
 
@@ -56,8 +59,8 @@ const STATUS_LABELS: Record<ProductStatus, string> = {
 
 const STATUS_COLORS: Record<ProductStatus, string> = {
   draft: 'bg-muted text-muted-foreground',
-  active: 'bg-emerald-100 text-emerald-700',
-  archived: 'bg-red-100 text-red-700',
+  active: 'bg-success-soft text-success-strong',
+  archived: 'bg-destructive-soft text-destructive-strong',
 }
 
 function StoreCreditPage() {
@@ -65,25 +68,22 @@ function StoreCreditPage() {
   const { user } = AdminRoute.useRouteContext()
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto">
-      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-8 py-5">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            Store Credit
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Manage store credit products, settings, and view wallet overview.
-          </p>
-        </div>
-        {(user.adminRole === 'admin' || user.adminRole === 'super_admin') && (
-          <Link to="/users" className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted">
-            <Plus className="size-3.5" /> Grant to user
-          </Link>
-        )}
-      </div>
+    <Page>
+      <PageHeader
+        title="Store credit"
+        description="Products, settings and an overview of every wallet"
+        actions={
+          (user.adminRole === 'admin' || user.adminRole === 'super_admin') && (
+            <Button variant="outline" nativeButton={false} render={<Link to="/users" />}>
+              <Plus />
+              Grant to user
+            </Button>
+          )
+        }
+      />
 
-      <div className="flex-1 px-8 py-6">
-        <div className="mb-6 grid grid-cols-3 gap-4">
+      <div className="mt-6">
+        <div className="mb-6 grid gap-4 sm:grid-cols-3">
           <OverviewCard
             icon={Users}
             label="Active Wallets"
@@ -102,7 +102,7 @@ function StoreCreditPage() {
         </div>
 
         <Tabs defaultValue="products">
-          <TabsList>
+          <TabsList variant="line">
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="expiry">Expiry Report</TabsTrigger>
             <RequireRole>
@@ -125,7 +125,7 @@ function StoreCreditPage() {
           </RequireRole>
         </Tabs>
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -140,11 +140,11 @@ function OverviewCard({
 }) {
   return (
     <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+      <div className="flex items-center gap-2 text-caption font-medium text-muted-foreground">
         <Icon className="size-3.5" />
         {label}
       </div>
-      <p className="mt-1.5 text-lg font-semibold tabular-nums text-foreground">
+      <p className="mt-1.5 text-title-sm tabular-nums text-foreground">
         {value}
       </p>
     </div>
@@ -174,22 +174,20 @@ function ProductsTab({ products }: { products: Product[] }) {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {products.length}{' '}
           {products.length === 1 ? 'product' : 'products'}
         </p>
         <RequireRole>
           <Button
-            variant="outline"
-            size="sm"
+            variant="brand"
             onClick={() => {
               setEditProduct(null)
               setShowForm(true)
             }}
-            className="gap-1.5"
           >
-            <Plus className="size-3.5" />
-            Add Product
+            <Plus />
+            Add product
           </Button>
         </RequireRole>
       </div>
@@ -205,11 +203,7 @@ function ProductsTab({ products }: { products: Product[] }) {
       )}
 
       {products.length === 0 ? (
-        <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-          <p className="text-sm text-muted-foreground">
-            No store credit products yet
-          </p>
-        </div>
+        <EmptyState icon={Wallet} title="No store credit products yet" />
       ) : (
         <div className="rounded-xl border border-border bg-card divide-y divide-border">
           {products.map((product) => (
@@ -232,10 +226,10 @@ function ProductsTab({ products }: { products: Product[] }) {
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground">
+                <p className="text-body font-medium text-foreground">
                   {product.name}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-caption text-muted-foreground">
                   {product.isCustomAmount
                     ? `Custom amount (max ${formatPrice(product.customAmountMax ?? '0', 'NGN')})`
                     : `Fixed: ${formatPrice(product.basePrice, 'NGN')}`}
@@ -244,7 +238,7 @@ function ProductsTab({ products }: { products: Product[] }) {
 
               <Badge
                 className={cn(
-                  'text-[10px] font-medium',
+                  'text-micro font-medium',
                   STATUS_COLORS[product.status as ProductStatus],
                 )}
               >
@@ -254,26 +248,26 @@ function ProductsTab({ products }: { products: Product[] }) {
 
               {confirmDeleteId === product.id ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-destructive">Delete?</span>
+                  <span className="text-caption text-destructive">Delete?</span>
                   <button
                     type="button"
                     onClick={() => handleDelete(product.id)}
                     disabled={isPending}
-                    className="text-xs font-semibold text-destructive hover:underline"
+                    className="text-caption font-semibold text-destructive hover:underline"
                   >
                     Yes
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(null)}
-                    className="text-xs text-muted-foreground hover:underline"
+                    className="text-caption text-muted-foreground hover:underline"
                   >
                     No
                   </button>
                 </div>
               ) : (
                 <RequireRole>
-                  <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  <div className="flex gap-1 ">
                     <button
                       type="button"
                       onClick={() => {
@@ -360,23 +354,18 @@ function ProductForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="mb-4 rounded-xl border border-border bg-card p-5"
+    <Modal
+      open
+      onClose={onClose}
+      busy={isPending}
+      title={product ? 'Edit store credit product' : 'Add store credit product'}
+      footer={<PanelActions onCancel={onClose} form="credit-product" saving={isPending} />}
     >
-      <h3 className="mb-4 text-sm font-semibold text-foreground">
-        {product ? 'Edit Product' : 'New Store Credit Product'}
-      </h3>
-
-      {error && (
-        <p className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
+      <PanelError>{error}</PanelError>
+    <form id="credit-product" onSubmit={handleSubmit}>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+          <label className="mb-1 block text-body font-medium text-foreground">
             Name
           </label>
           <input
@@ -390,7 +379,7 @@ function ProductForm({
         </div>
         {!isCustomAmount && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label className="mb-1 block text-body font-medium text-foreground">
               Amount (NGN)
             </label>
             <input
@@ -411,18 +400,18 @@ function ProductForm({
             id="isCustomAmount"
             checked={isCustomAmount}
             onChange={(e) => setIsCustomAmount(e.target.checked)}
-            className="size-4 rounded border-border"
+            className="size-4 accent-brand"
           />
           <label
             htmlFor="isCustomAmount"
-            className="text-sm text-foreground"
+            className="text-body text-foreground"
           >
             Allow custom amount
           </label>
         </div>
         {isCustomAmount && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label className="mb-1 block text-body font-medium text-foreground">
               Max Custom Amount (NGN)
             </label>
             <input
@@ -438,13 +427,13 @@ function ProductForm({
         )}
         {product && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label className="mb-1 block text-body font-medium text-foreground">
               Status
             </label>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as ProductStatus)}
-              className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
+              className={fieldClass}
             >
               <option value="active">Active</option>
               <option value="draft">Draft</option>
@@ -453,21 +442,8 @@ function ProductForm({
           </div>
         )}
       </div>
-
-      <div className="mt-4 flex gap-2">
-        <Button type="submit" size="sm" disabled={isPending}>
-          {isPending ? 'Saving...' : product ? 'Update' : 'Create'}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onClose}
-        >
-          Cancel
-        </Button>
-      </div>
     </form>
+    </Modal>
   )
 }
 
@@ -478,7 +454,7 @@ function ExpiryReportTab({ report }: { report: ExpiryReport }) {
     <div className="space-y-6">
       {/* Summary cards */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-foreground">
+        <h3 className="mb-3 text-body font-semibold text-foreground">
           Credit Expiry Summary
         </h3>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -511,25 +487,25 @@ function ExpiryReportTab({ report }: { report: ExpiryReport }) {
 
       {/* Gift link expiry */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-foreground">
+        <h3 className="mb-3 text-body font-semibold text-foreground">
           Gift Link Expiry
         </h3>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <div className="flex items-center gap-2 text-caption font-medium text-muted-foreground">
               <Clock className="size-3.5" />
               Expiring in 30 days
             </div>
-            <p className="mt-1.5 text-lg font-semibold tabular-nums text-foreground">
+            <p className="mt-1.5 text-title-sm tabular-nums text-foreground">
               {report.giftLinks.expiring30d}
             </p>
           </div>
           <div className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <div className="flex items-center gap-2 text-caption font-medium text-muted-foreground">
               <AlertTriangle className="size-3.5" />
               Expired (last 30 days)
             </div>
-            <p className="mt-1.5 text-lg font-semibold tabular-nums text-foreground">
+            <p className="mt-1.5 text-title-sm tabular-nums text-foreground">
               {report.giftLinks.recentlyExpired}
             </p>
           </div>
@@ -538,24 +514,24 @@ function ExpiryReportTab({ report }: { report: ExpiryReport }) {
 
       {/* Upcoming expirations table */}
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-foreground">
+        <h3 className="mb-3 text-body font-semibold text-foreground">
           Upcoming Credit Expirations (next 90 days)
         </h3>
         {report.upcomingExpirations.length === 0 ? (
           <div className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               No credits expiring in the next 90 days
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full text-sm">
+          <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full text-body">
               <thead>
-                <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-                  <th className="px-4 py-3">User</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Expires</th>
-                  <th className="px-4 py-3">Days Left</th>
+                <tr className="border-b border-border bg-muted/40 text-left">
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">User</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Amount</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Expires</th>
+                  <th className="px-4 py-2.5 text-left text-eyebrow uppercase text-muted-foreground">Days Left</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -568,7 +544,7 @@ function ExpiryReportTab({ report }: { report: ExpiryReport }) {
                     <tr key={item.txId} className="text-foreground">
                       <td className="px-4 py-3">
                         <p className="font-medium">{item.userName ?? 'Unknown'}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-caption text-muted-foreground">
                           {item.userEmail}
                         </p>
                       </td>
@@ -585,11 +561,11 @@ function ExpiryReportTab({ report }: { report: ExpiryReport }) {
                       <td className="px-4 py-3">
                         <span
                           className={cn(
-                            'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+                            'inline-flex items-center rounded-full px-2 py-0.5 text-caption font-medium',
                             daysLeft <= 7
-                              ? 'bg-red-100 text-red-700'
+                              ? 'bg-destructive-soft text-destructive-strong'
                               : daysLeft <= 30
-                                ? 'bg-amber-100 text-amber-700'
+                                ? 'bg-warning-soft text-warning-strong'
                                 : 'bg-muted text-muted-foreground',
                           )}
                         >
@@ -620,22 +596,22 @@ function ExpiryCard({
   variant: 'warning' | 'info' | 'muted' | 'destructive'
 }) {
   const iconColors = {
-    warning: 'text-amber-500',
-    info: 'text-blue-500',
+    warning: 'text-warning',
+    info: 'text-info',
     muted: 'text-muted-foreground',
-    destructive: 'text-red-500',
+    destructive: 'text-destructive',
   }
 
   return (
     <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+      <div className="flex items-center gap-2 text-caption font-medium text-muted-foreground">
         <Clock className={cn('size-3.5', iconColors[variant])} />
         {label}
       </div>
-      <p className="mt-1.5 text-lg font-semibold tabular-nums text-foreground">
+      <p className="mt-1.5 text-title-sm tabular-nums text-foreground">
         {amount}
       </p>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-caption text-muted-foreground">
         {count} {count === 1 ? 'transaction' : 'transactions'}
       </p>
     </div>
@@ -683,25 +659,25 @@ function SettingsTab({
     >
       <div className="mb-4 flex items-center gap-2">
         <Settings2 className="size-4 text-muted-foreground" />
-        <h3 className="text-sm font-semibold text-foreground">
+        <h3 className="text-body font-semibold text-foreground">
           Store Credit Settings
         </h3>
       </div>
 
       {error && (
-        <p className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-body text-destructive">
           {error}
         </p>
       )}
       {success && (
-        <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        <p className="mb-3 rounded-lg bg-success-soft px-3 py-2 text-body text-success-strong">
           Settings saved.
         </p>
       )}
 
       <div className="space-y-4">
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+          <label className="mb-1 block text-body font-medium text-foreground">
             Maximum Wallet Balance (NGN)
           </label>
           <input
@@ -714,12 +690,12 @@ function SettingsTab({
             min="0"
             className={inputClass}
           />
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 text-micro text-muted-foreground">
             Users cannot hold more than this amount in their wallet.
           </p>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+          <label className="mb-1 block text-body font-medium text-foreground">
             Gift Link Expiry (days)
           </label>
           <input
@@ -730,14 +706,14 @@ function SettingsTab({
             min="1"
             className={inputClass}
           />
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 text-micro text-muted-foreground">
             Unclaimed gift links expire after this many days.
           </p>
         </div>
       </div>
 
       <div className="mt-4">
-        <Button type="submit" size="sm" disabled={isPending}>
+        <Button variant="brand" type="submit" size="sm" disabled={isPending}>
           {isPending ? 'Saving...' : 'Save Settings'}
         </Button>
       </div>
