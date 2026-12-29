@@ -23,7 +23,8 @@ export type ProductFormState = {
   name: string
   description: string
   sku: string
-  basePrice: string
+  costPrice: string
+  commissionPercent: string
   salePrice: string
   weightGrams: string
   status: ProductStatus
@@ -39,7 +40,8 @@ export const DEFAULT_PRODUCT_FORM: ProductFormState = {
   name: '',
   description: '',
   sku: '',
-  basePrice: '',
+  costPrice: '',
+  commissionPercent: '',
   salePrice: '',
   weightGrams: '',
   status: 'draft',

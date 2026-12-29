@@ -14,7 +14,9 @@ import {
   upsertAdminCategory,
   deleteAdminCategory,
 } from '@/lib/admin-categories.functions'
+import { percentText, pricesUpdated, rateToField } from '@/lib/commission'
 import { ImageUploader } from '@/components/admin/image-uploader'
+import { CommissionField } from '@/components/admin/shop/commission-field'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { RequireRole } from '@/components/admin/require-role'
@@ -40,6 +42,7 @@ type FormState = {
   parentId: string
   displayOrder: number
   isActive: boolean
+  commissionPercent: string
 }
 
 const DEFAULT_FORM: FormState = {
@@ -49,6 +52,7 @@ const DEFAULT_FORM: FormState = {
   parentId: '',
   displayOrder: 0,
   isActive: true,
+  commissionPercent: '',
 }
 
 function CategoriesPage() {
@@ -63,6 +67,7 @@ function CategoriesPage() {
   const [form, setForm] = useState<FormState>(DEFAULT_FORM)
 
   const topLevel = categories.filter((c) => !c.parentId)
+  const parentRate = topLevel.find((c) => c.id === form.parentId)?.commissionPercent
   const childMap = new Map<string, Category[]>()
   for (const c of categories) {
     if (c.parentId) {
@@ -86,6 +91,7 @@ function CategoriesPage() {
       parentId: item.parentId ?? '',
       displayOrder: item.displayOrder ?? 0,
       isActive: item.isActive ?? true,
+      commissionPercent: rateToField(item.commissionPercent),
     })
     setEditItem(item)
     setIsAdding(true)
@@ -112,7 +118,7 @@ function CategoriesPage() {
     setSaveError('')
     setIsPending(true)
     try {
-      await upsertAdminCategory({
+      const { repriced } = await upsertAdminCategory({
         data: {
           id: editItem?.id,
           name: form.name.trim(),
@@ -121,10 +127,12 @@ function CategoriesPage() {
           parentId: form.parentId || null,
           displayOrder: form.displayOrder,
           isActive: form.isActive,
+          commissionPercent: form.commissionPercent || null,
         },
       })
       await router.invalidate()
       cancel()
+      if (repriced > 0) toast.success(pricesUpdated(repriced))
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Failed to save category')
     } finally {
@@ -234,6 +242,12 @@ function CategoriesPage() {
                   className={inputClass}
                 />
               </div>
+              <CommissionField
+                value={form.commissionPercent}
+                onChange={(commissionPercent) => setForm({ ...form, commissionPercent })}
+                placeholder={parentRate ? `${Number(parentRate)}, from its parent` : undefined}
+                help="For products with none of their own. It counts before the vendor’s. Saving updates their shop prices."
+              />
             </div>
         <label className="mt-4 flex items-center gap-2">
           <input
@@ -326,6 +340,10 @@ function CategoryRow({
             </p>
           )}
         </div>
+
+        {category.commissionPercent && (
+          <span className="shrink-0 text-caption text-muted-foreground">{percentText(category.commissionPercent)} commission</span>
+        )}
 
         {category.isActive ? (
           <Eye className="size-3.5 text-success" />

@@ -1,10 +1,13 @@
 import { createServerFn } from '@tanstack/react-start'
 import { eq, and, isNull, inArray, desc, asc, count, sql } from 'drizzle-orm'
 import { z } from 'zod/v4'
-import { logAdminAction } from './admin-log'
+import { changes, logAdminAction } from './admin-log'
 import { requireAdmin } from './admin-session'
+import { COMMISSION_PERCENT } from './commission'
 import { db } from './db'
+import { withTransaction } from './db/transaction'
 import { products, productImages, vendors } from './db/schema'
+import { repriceProducts } from './services/shop-prices'
 
 export const getAdminVendors = createServerFn({ method: 'GET' }).handler(
   async () => {
@@ -20,6 +23,7 @@ export const getAdminVendors = createServerFn({ method: 'GET' }).handler(
         contactEmail: vendors.contactEmail,
         contactPhone: vendors.contactPhone,
         notes: vendors.notes,
+        commissionPercent: vendors.commissionPercent,
         isActive: vendors.isActive,
         createdAt: vendors.createdAt,
         productCount: count(products.id),
@@ -56,6 +60,7 @@ export const getAdminVendorDetail = createServerFn({ method: 'GET' })
           'address',
         ),
         notes: vendors.notes,
+        commissionPercent: vendors.commissionPercent,
         isActive: vendors.isActive,
         createdAt: vendors.createdAt,
         updatedAt: vendors.updatedAt,
@@ -104,6 +109,7 @@ const upsertVendorSchema = z.object({
   contactPhone: z.string().nullable().optional(),
   address: z.record(z.string(), z.unknown()).nullable().optional(),
   notes: z.string().nullable().optional(),
+  commissionPercent: z.string().regex(COMMISSION_PERCENT).nullable().optional(),
   isActive: z.boolean(),
 })
 
@@ -112,45 +118,51 @@ export const upsertAdminVendor = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 
-    if (data.id) {
-      const [existing] = await db
-        .select({ isActive: vendors.isActive })
-        .from(vendors)
-        .where(eq(vendors.id, data.id))
-        .limit(1)
+    const { id } = data
+    if (id) {
+      const { changed, repriced } = await withTransaction(async (tx) => {
+        const [existing] = await tx.select().from(vendors).where(eq(vendors.id, id)).limit(1)
 
-      await db
-        .update(vendors)
-        .set({
-          name: data.name,
-          countryCode: data.countryCode,
-          currencyCode: data.currencyCode,
-          contactName: data.contactName ?? null,
-          contactEmail: data.contactEmail ?? null,
-          contactPhone: data.contactPhone ?? null,
-          address: data.address ?? null,
-          notes: data.notes ?? null,
-          isActive: data.isActive,
-          updatedAt: new Date(),
-        })
-        .where(eq(vendors.id, data.id))
+        await tx
+          .update(vendors)
+          .set({
+            name: data.name,
+            countryCode: data.countryCode,
+            currencyCode: data.currencyCode,
+            contactName: data.contactName ?? null,
+            contactEmail: data.contactEmail ?? null,
+            contactPhone: data.contactPhone ?? null,
+            address: data.address ?? null,
+            notes: data.notes ?? null,
+            commissionPercent: data.commissionPercent ?? null,
+            isActive: data.isActive,
+            updatedAt: new Date(),
+          })
+          .where(eq(vendors.id, id))
 
-      if (existing?.isActive && !data.isActive) {
-        await db
-          .update(products)
-          .set({ status: 'archived', updatedAt: new Date() })
-          .where(
-            and(
-              eq(products.vendorId, data.id),
-              eq(products.status, 'active'),
-              isNull(products.deletedAt),
-            ),
-          )
-      }
+        if (existing?.isActive && !data.isActive) {
+          await tx
+            .update(products)
+            .set({ status: 'archived', updatedAt: new Date() })
+            .where(
+              and(
+                eq(products.vendorId, id),
+                eq(products.status, 'active'),
+                isNull(products.deletedAt),
+              ),
+            )
+        }
 
-      await logAdminAction(userId, 'update_vendor', 'vendor', data.id)
+        return { changed: changes(existing, data), repriced: (await repriceProducts(tx)).length }
+      })
 
-      return { id: data.id }
+      await logAdminAction(userId, 'update_vendor', 'vendor', id, {
+        // Contact details stay out of the log.
+        commissionPercent: changed.commissionPercent,
+        productsRepriced: repriced,
+      })
+
+      return { id, repriced }
     }
 
     const [row] = await db
@@ -164,13 +176,14 @@ export const upsertAdminVendor = createServerFn({ method: 'POST' })
         contactPhone: data.contactPhone ?? null,
         address: data.address ?? null,
         notes: data.notes ?? null,
+        commissionPercent: data.commissionPercent ?? null,
         isActive: data.isActive,
       })
       .returning({ id: vendors.id })
 
     await logAdminAction(userId, 'create_vendor', 'vendor', row.id)
 
-    return { id: row.id }
+    return { id: row.id, repriced: 0 }
   })
 
 const deleteVendorSchema = z.uuid()
@@ -218,12 +231,18 @@ export const transferProducts = createServerFn({ method: 'POST' })
 
     if (!target) throw new Error('Target vendor not found')
 
-    await db
-      .update(products)
-      .set({ vendorId: data.targetVendorId, updatedAt: new Date() })
-      .where(inArray(products.id, data.productIds))
+    const repriced = await withTransaction(async (tx) => {
+      await tx
+        .update(products)
+        .set({ vendorId: data.targetVendorId, updatedAt: new Date() })
+        .where(inArray(products.id, data.productIds))
+      return (await repriceProducts(tx, data.productIds)).length
+    })
 
-    await logAdminAction(userId, 'transfer_products', 'vendor', data.targetVendorId, { productIds: data.productIds })
+    await logAdminAction(userId, 'transfer_products', 'vendor', data.targetVendorId, {
+      productIds: data.productIds,
+      productsRepriced: repriced,
+    })
 
     return { ok: true, count: data.productIds.length }
   })

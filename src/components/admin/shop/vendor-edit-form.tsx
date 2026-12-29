@@ -1,4 +1,5 @@
 import { COUNTRY_OPTIONS } from '@/lib/country'
+import { CommissionField } from './commission-field'
 import { INPUT_CLASS } from './vendor-detail-constants'
 import { fieldClass, textareaFieldClass } from '@/components/ui/input'
 import { SidePanel, PanelActions } from '@/components/admin/panel'
@@ -11,6 +12,7 @@ type VendorFormState = {
   contactEmail: string
   contactPhone: string
   notes: string
+  commissionPercent: string
   isActive: boolean
 }
 
@@ -132,6 +134,11 @@ export function VendorEditPanel({
             }
           />
         </div>
+        <CommissionField
+          value={vendorForm.commissionPercent}
+          onChange={(commissionPercent) => setVendorForm({ ...vendorForm, commissionPercent })}
+          help="For products with none of their own, or from a category. Saving updates their shop prices."
+        />
         <div className="sm:col-span-2 space-y-1.5">
           <label className="block text-body font-medium text-foreground">Notes</label>
           <textarea

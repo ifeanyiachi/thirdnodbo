@@ -39,7 +39,8 @@ describe('the file', () => {
   it('reads quotes, line breaks and other delimiters', () => {
     expect(parseCells('a,"b ""x"", c\nd"\r\ne,f', ',').rows).toEqual([['a', 'b "x", c\nd'], ['e', 'f']])
     expect(findDelimiter('Name;Base price;Vendor\na,b;1;c')).toBe(';')
-    expect(rowsOf('\uFEFFname;BASE PRICE\nRose;1500')).toEqual([{ row: 2, cells: { name: 'Rose', basePrice: '1500' } }])
+    expect(rowsOf('\uFEFFname;BASE PRICE\nRose;1500')).toEqual([{ row: 2, cells: { name: 'Rose', costPrice: '1500' } }])
+    expect(rowsOf('Name;Cost price;Commission (%)\nRose;1500;10')[0]!.cells).toEqual({ name: 'Rose', costPrice: '1500', commissionPercent: '10' })
     // Excel's older encoding.
     expect(decodeCsv(new Uint8Array([0x43, 0x61, 0x66, 0xe9]).buffer)).toBe('Café')
   })
@@ -52,6 +53,7 @@ describe('the file', () => {
     expect(() => rowsOf('Colour\nred')).toThrow('headings')
     expect(() => rowsOf('Name\n')).toThrow('no products')
     expect(() => rowsOf('Name,name\na,b')).toThrow('two “Name” columns')
+    expect(() => rowsOf('Name,Cost price,Base price\na,1,2')).toThrow('two “Cost price” columns')
     expect(() => rowsOf('Name\n"open')).toThrow('never closed')
     expect(() => rowsOf(`Name\n${'a\n'.repeat(MAX_IMPORT_ROWS + 1)}`)).toThrow('Import up to 1,000')
     expect(readProductsCsv('Name,Colour\na,red').ignored).toEqual(['Colour'])
@@ -68,7 +70,7 @@ describe('importing', () => {
   it('adds products with sensible starting values', async () => {
     expect(await run('Name,Vendor,Base price,Categories,Image URL\nRose,lagos  FLOWERS,"₦12,500.50",Gifts; home > candles,' + IMAGE)).toEqual({ created: 1, updated: 0, unchanged: 0 })
     const [p] = await testDb.select().from(products)
-    expect(p).toMatchObject({ name: 'Rose', vendorId, basePrice: '12500.50', status: 'draft', stockQuantity: 0, lowStockThreshold: 10, sku: null })
+    expect(p).toMatchObject({ name: 'Rose', vendorId, basePrice: '12500.50', costPrice: '12500.50', commissionPercent: null, status: 'draft', stockQuantity: 0, lowStockThreshold: 10, sku: null })
     expect(p!.slug).toMatch(/^rose-/)
     expect(await testDb.select().from(productCategoryAssignments)).toHaveLength(2)
     expect(await testDb.select().from(productImages)).toMatchObject([{ imageUrl: IMAGE, isPrimary: true }])
@@ -78,13 +80,13 @@ describe('importing', () => {
   it('updates by ID or SKU, and leaves alone what the file leaves out', async () => {
     const p = await add({ salePrice: '1000', description: 'Red', widthCm: '4.00', slug: 'rose', metadata: { a: 1 } })
     expect(await check('SKU,Base price,Sale price\nR1,2000,')).toMatchObject([{
-      action: 'update', errors: [], changes: [{ column: 'Base price', from: '1500.00', to: '2000' }, { column: 'Sale price', from: '1000.00', to: 'empty' }],
+      action: 'update', errors: [], changes: [{ column: 'Cost price', from: '1500.00', to: '2000' }, { column: 'Shop price', from: '1500.00', to: '2000.00' }, { column: 'Sale price', from: '1000.00', to: 'empty' }],
     }])
     expect((await stored(p.id)).basePrice).toBe('1500.00')
 
     await run('SKU,Base price,Sale price\nR1,2000,')
     expect(await stored(p.id)).toMatchObject({ basePrice: '2000.00', salePrice: null, name: 'Rose', description: 'Red', stockQuantity: 7, widthCm: '4.00', slug: 'rose', metadata: { a: 1 } })
-    expect(await testDb.select().from(adminActionLogs)).toMatchObject([{ action: 'update_product', details: { basePrice: { from: '1500.00', to: '2000' } } }])
+    expect(await testDb.select().from(adminActionLogs)).toMatchObject([{ action: 'update_product', details: { basePrice: { from: '1500.00', to: '2000.00' } } }])
 
     await run(`ID,SKU\n${p.id},R2`)
     expect((await stored(p.id)).sku).toBe('R2')
@@ -120,6 +122,9 @@ describe('importing', () => {
     ['Name,Vendor,Base price\nA,TWIN,1', 'more than one vendor'],
     ['Name,Vendor,Base price\nA,Lagos Flowers,"12,5"', 'isn’t a price'],
     ['Name,Vendor,Base price\nA,Lagos Flowers,-5', 'isn’t a price'],
+    ['Name,Vendor,Cost price,Commission (%)\nA,Lagos Flowers,1,lots', 'isn’t a percentage'],
+    ['Name,Vendor,Cost price,Commission (%)\nA,Lagos Flowers,1,-5', 'isn’t a percentage'],
+    ['Name,Vendor,Cost price,Commission (%)\nA,Lagos Flowers,99999999,10', 'shop price is too high'],
     ['Name,Vendor,Base price,Stock\nA,Lagos Flowers,1,2.5', 'isn’t a whole number'],
     ['Name,Vendor,Base price,Status\nA,Lagos Flowers,1,Live', 'isn’t one of Draft'],
     ['Name,Vendor,Base price,Featured\nA,Lagos Flowers,1,maybe', 'write Yes or No'],

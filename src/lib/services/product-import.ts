@@ -3,6 +3,7 @@ import { and, eq, getTableColumns, inArray, isNull, or, sql } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core'
 import { z } from 'zod/v4'
 import { requestInfo } from '../admin-log'
+import { COMMISSION_PERCENT, COST_PRICE, MAX_PRICE, commissionFor, priceWithCommission } from '../commission'
 import {
   adminActionLogs,
   productCategories,
@@ -13,21 +14,22 @@ import {
 } from '../db/schema'
 import { columnHeader, type ImportRow, type ProductColumn } from '../product-csv'
 import { getR2PublicUrl } from '../r2'
-import { newSlug } from '../utils'
+import { groupBy, newSlug } from '../utils'
+import { lockPrices } from './shop-prices'
 
-type Executor = Pick<PgDatabase<PgQueryResultHKT, Record<string, never>>, 'select' | 'insert' | 'update' | 'delete'>
+type Executor = Pick<PgDatabase<PgQueryResultHKT, Record<string, never>>, 'select' | 'insert' | 'update' | 'delete' | 'execute'>
 type Product = typeof products.$inferSelect
 type Category = Pick<typeof productCategories.$inferSelect, 'id' | 'name' | 'parentId'>
 
 /** What the import may change on a product. */
 const EDITABLE = [
-  'name', 'sku', 'vendorId', 'description', 'basePrice', 'salePrice', 'stockQuantity', 'lowStockThreshold',
-  'weightGrams', 'status', 'isFeatured', 'displayOrder',
+  'name', 'sku', 'vendorId', 'description', 'costPrice', 'commissionPercent', 'basePrice', 'salePrice',
+  'stockQuantity', 'lowStockThreshold', 'weightGrams', 'status', 'isFeatured', 'displayOrder',
 ] as const
 type Values = Pick<Product, (typeof EDITABLE)[number]>
 
-const NEW_PRODUCT: Omit<Values, 'name' | 'vendorId' | 'basePrice'> = {
-  sku: null, description: null, salePrice: null, stockQuantity: 0, lowStockThreshold: 10,
+const NEW_PRODUCT: Omit<Values, 'name' | 'vendorId' | 'costPrice' | 'basePrice'> = {
+  sku: null, description: null, commissionPercent: null, salePrice: null, stockQuantity: 0, lowStockThreshold: 10,
   weightGrams: null, status: 'draft', isFeatured: false, displayOrder: 0,
 }
 
@@ -59,14 +61,9 @@ export function categoryPaths(categories: Category[]): Map<string, string> {
   )
 }
 
-export function groupBy<T>(items: T[], by: (item: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>()
-  for (const item of items) groups.set(by(item), [...(groups.get(by(item)) ?? []), item])
-  return groups
-}
-
 /** `lock` holds the products until the transaction ends, so an order can't change their stock midway. */
 async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<FullPlan[]> {
+  if (lock) await lockPrices(db)
   const cell = (column: ProductColumn) => [...new Set(rows.map((r) => r.cells[column]).filter((v): v is string => !!v))]
   const ids = cell('id').filter((id) => z.uuid().safeParse(id).success)
   const skus = cell('sku')
@@ -76,7 +73,9 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
     .from(products)
     .where(or(inArray(products.id, ids), inArray(products.sku, skus)))
     .orderBy(products.id)
-  const found: Product[] = ids.length + skus.length === 0 ? [] : await (lock ? mentioned.for('update') : mentioned)
+  const matched: Product[] = ids.length + skus.length === 0 ? [] : await (lock ? mentioned.for('update') : mentioned)
+  // A product saved without a cost never had commission added, so its price is its cost.
+  const found = matched.map((p) => ({ ...p, costPrice: p.costPrice ?? p.basePrice }))
   const foundIds = found.map((p) => p.id)
   const names = cell('name').map((n) => n.toLowerCase())
 
@@ -130,7 +129,7 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
       else firstRow[column].set(value, row)
     }
 
-    const values: Values = { name: '', vendorId: null, basePrice: '', ...NEW_PRODUCT, ...(existing && pick(existing)) }
+    const values: Values = { name: '', vendorId: null, costPrice: null, basePrice: '', ...NEW_PRODUCT, ...(existing && pick(existing)) }
     /** Runs when the column is in the file, or when a new product can't do without it. */
     const read = (column: ProductColumn, use: (value: string) => void, needed = false) => {
       const value = cells[column]
@@ -144,7 +143,7 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
     const price = (column: ProductColumn, set: (v: string) => void) => (value: string) => {
       const amount = value.replace(/^(₦|[A-Z]{3})\s*/i, '')
       const digits = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(amount) ? amount.replaceAll(',', '') : amount
-      if (/^\d{1,8}(\.\d{1,2})?$/.test(digits)) set(digits)
+      if (COST_PRICE.test(digits)) set(digits)
       else errors.push(`${columnHeader(column)}: “${value}” isn’t a price. Write it like 12500 or 12500.50`)
     }
     const whole = (column: ProductColumn, set: (v: number) => void) => (value: string) => {
@@ -165,7 +164,13 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
       if (vendor) values.vendorId = vendor.id
       else errors.push(`Vendor: ${matches.length ? `more than one vendor is called “${value}”` : `there is no vendor called “${value}”`}`)
     }, true)
-    read('basePrice', price('basePrice', (v) => { values.basePrice = v }), true)
+    read('costPrice', price('costPrice', (v) => { values.costPrice = v }), true)
+    read('commissionPercent', (value) => {
+      const percent = value.replace(/\s*%$/, '')
+      if (COMMISSION_PERCENT.test(percent)) values.commissionPercent = percent
+      else errors.push(`${columnHeader('commissionPercent')}: “${value}” isn’t a percentage. Write it like 10 or 7.5`)
+    })
+    if (clears('commissionPercent')) values.commissionPercent = null
     read('salePrice', price('salePrice', (v) => { values.salePrice = v }))
     if (clears('salePrice')) values.salePrice = null
     read('stockQuantity', whole('stockQuantity', (v) => { values.stockQuantity = v }))
@@ -202,6 +207,12 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
       if (next.length !== oldCategories.length || next.some((id) => !oldCategories.includes(id))) categoryIds = next
     }
 
+    if (values.costPrice) {
+      const { percent } = commissionFor({ ...values, categoryIds: categoryIds ?? oldCategories }, { vendors: allVendors, categories })
+      values.basePrice = priceWithCommission(values.costPrice, percent)
+      if (Number(values.basePrice) > MAX_PRICE) errors.push('Cost price: with its commission, the shop price is too high')
+    }
+
     const oldImage = existing && imageOf.get(existing.id)
     let imageUrl: string | undefined
     read('imageUrl', (value) => {
@@ -212,7 +223,7 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
     })
 
     if (values.salePrice && values.basePrice && Number(values.salePrice) >= Number(values.basePrice)) {
-      warnings.push('Sale price: it isn’t lower than the base price, so there is no sale')
+      warnings.push('Sale price: it isn’t lower than the shop price, so there is no sale')
     }
     const product = `${values.name.toLowerCase()}|${values.vendorId}`
     if (!existing && values.name && values.vendorId) {
@@ -230,7 +241,7 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
     }
     const diff = existing ? diffOf(existing, values) : {}
     const changed = Object.entries(diff).map(([field, { from, to }]) => ({
-      column: columnHeader(field === 'vendorId' ? 'vendor' : (field as ProductColumn)),
+      column: field === 'basePrice' ? 'Shop price' : columnHeader(field === 'vendorId' ? 'vendor' : (field as ProductColumn)),
       from: show(field, from),
       to: show(field, to),
     }))
@@ -249,10 +260,12 @@ async function plan(db: Executor, rows: ImportRow[], lock: boolean): Promise<Ful
   })
 }
 
+const NUMERIC = new Set<keyof Values>(['costPrice', 'commissionPercent', 'basePrice', 'salePrice'])
+
 /** Prices come back from the database as '1500.00'. Everything else must match exactly, so SKU 007 isn't 7. */
 function diffOf(before: Product, after: Values): Diff {
   const same = (field: keyof Values) =>
-    (field === 'basePrice' || field === 'salePrice') && before[field] && after[field]
+    NUMERIC.has(field) && before[field] && after[field]
       ? Number(before[field]) === Number(after[field])
       : before[field] === after[field]
   return Object.fromEntries(EDITABLE.filter((f) => !same(f)).map((f) => [f, { from: before[f], to: after[f] }]))
