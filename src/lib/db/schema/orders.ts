@@ -1,4 +1,5 @@
 import {
+  boolean,
   pgTable,
   uuid,
   varchar,
@@ -53,6 +54,8 @@ export const orders = pgTable(
       scale: 2,
     }).default('0'),
     shippingAddress: jsonb('shipping_address'),
+    // The recipient adds it when they claim the gift (main app). Nothing ships while this is true.
+    awaitingAddress: boolean('awaiting_address').default(false).notNull(),
     status: orderStatusEnum().default('pending'),
     paymentStatus: paymentStatusEnum('payment_status').default('pending'),
     notesInternal: text('notes_internal'),

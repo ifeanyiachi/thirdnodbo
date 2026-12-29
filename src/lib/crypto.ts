@@ -49,6 +49,7 @@ export type SecretPurpose =
   | 'cron.qstash-token'
   | 'cron.secret'
   | 'admin.authenticator'
+  | 'gift.claim-password'
 
 const V2 = 'v2:'
 

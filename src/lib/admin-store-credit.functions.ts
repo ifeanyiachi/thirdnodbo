@@ -259,7 +259,7 @@ export const getStoreCreditSettings = createServerFn({ method: 'GET' }).handler(
     const maxBalance =
       (maxBalanceRow?.value as { amount?: number })?.amount ?? 500_000
     const expiryDays =
-      (expiryRow?.value as { days?: number })?.days ?? 90
+      (expiryRow?.value as { days?: number })?.days ?? 30
 
     return { maxBalance, expiryDays }
   },

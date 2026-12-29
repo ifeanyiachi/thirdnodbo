@@ -237,7 +237,12 @@ function OrdersPage() {
                   <p className="text-foreground">{order.userName ?? 'Unknown'}</p>
                   <p className="text-caption text-muted-foreground">{order.userEmail}</p>
                 </Td>
-                <Td><StatusBadge status={order.status} /></Td>
+                <Td>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={order.status} />
+                    {waitingForAddress(order) && <WaitingForAddressBadge />}
+                  </div>
+                </Td>
                 <Td className="hidden md:table-cell"><PaymentBadge status={order.paymentStatus} /></Td>
                 <Td className="text-right font-medium whitespace-nowrap tabular-nums">
                   {formatPrice(order.total ?? '0', order.currencyCode ?? 'NGN')}
@@ -315,6 +320,18 @@ function StatusBadge({ status }: { status: string | null }) {
   )
 }
 
+/** Paid for, but the recipient hasn't claimed it and said where it goes. */
+const waitingForAddress = (order: { awaitingAddress: boolean; status: string | null }) =>
+  order.awaitingAddress && order.status !== 'cancelled' && order.status !== 'refunded'
+
+function WaitingForAddressBadge() {
+  return (
+    <span className="inline-flex rounded-full bg-warning-soft px-2 py-0.5 text-micro font-semibold whitespace-nowrap text-warning-strong">
+      Waiting for address
+    </span>
+  )
+}
+
 function PaymentBadge({ status }: { status: string | null }) {
   const s = status ?? 'pending'
   return (
@@ -362,9 +379,15 @@ function OrderDetailPanel({
         {/* Left column */}
         <div className="space-y-5">
           <OrderSummarySection order={order} />
-          <ShippingAddressSection
-            address={order.shippingAddress as Address | null}
-          />
+          {waitingForAddress(order) ? (
+            <p className="rounded-lg bg-warning-soft p-3 text-body text-warning-strong">
+              <strong className="font-semibold">Waiting for the address.</strong> The sender didn’t know it, so the recipient adds it when they claim the gift. Don’t ship this yet.
+            </p>
+          ) : (
+            <ShippingAddressSection
+              address={order.shippingAddress as Address | null}
+            />
+          )}
           <LineItemsSection items={items} onItemFulfillment={onItemFulfillment} currency={order.currencyCode ?? 'NGN'} />
         </div>
 
