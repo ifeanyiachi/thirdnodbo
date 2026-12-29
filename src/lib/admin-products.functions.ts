@@ -401,7 +401,7 @@ const bulkDeleteSchema = z.object({
 })
 
 export const bulkDeleteAdminProducts = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => bulkDeleteSchema.parse(input))
+  .validator(checked(bulkDeleteSchema))
   .handler(async ({ data }) => {
     const { userId } = await requireAdmin('admin')
 

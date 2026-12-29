@@ -226,9 +226,11 @@ function VendorDetailPage() {
     if (selectedIds.size === 0) return
     setIsPending(true)
     try {
-      await bulkDeleteAdminProducts({ data: [...selectedIds] })
+      await bulkDeleteAdminProducts({ data: { productIds: [...selectedIds] } })
       await router.invalidate()
       exitBulkMode()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete products')
     } finally {
       setIsPending(false)
     }
