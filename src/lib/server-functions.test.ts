@@ -55,7 +55,7 @@ const LOWEST_ROLE: Record<AdminRole, string[]> = {
     'getMyAuthenticator',
     'getAdminAiSettings', 'getAiUsageStats',
     'getUserGrowthData', 'getNodActivityData', 'getRevenueData', 'getTopSearchQueries',
-    'getGeographicDistribution', 'getAnalyticsSummary',
+    'getGeographicDistribution', 'getAnalyticsSummary', 'getWhatsAppSummary',
     'getAdminAuditLogs', 'getAuditFilterOptions', 'getAdminInternalNotes',
     'getAdminCategories', 'getAdminContentData', 'getSuccessHeadings', 'getThemePresets', 'getDefaultDesignConfig',
     'getCronJobs', 'getAdminDashboardStats', 'getAdminActivityFeed',

@@ -143,6 +143,17 @@ export const nodDeliveries = pgTable(
     status: deliveryStatusEnum().default('pending'),
     deliveredAt: timestamp('delivered_at'),
     errorMessage: text('error_message'),
+    // WhatsApp only. Sent and filled in by the main app (services/whatsapp-dispatch.ts there).
+    providerMessageId: varchar('provider_message_id', { length: 64 }),
+    attempts: integer().default(0).notNull(),
+    runAt: timestamp('run_at'),
+    phoneHash: varchar('phone_hash', { length: 64 }),
+    awaitingReply: boolean('awaiting_reply').default(false).notNull(),
+    repliedAt: timestamp('replied_at'),
+    readAt: timestamp('read_at'),
+    openedAt: timestamp('opened_at'),
+    // Set when the message is a gift's password. References gift_links in the main app's schema.
+    giftLinkId: uuid('gift_link_id'),
     createdAt: timestamp('created_at').defaultNow(),
     updatedAt: timestamp('updated_at').defaultNow(),
   },
@@ -151,12 +162,20 @@ export const nodDeliveries = pgTable(
     index('idx_nod_deliveries_group_nod_id').on(t.groupNodId),
     index('idx_nod_deliveries_channel').on(t.channel),
     index('idx_nod_deliveries_status').on(t.status),
+    index('idx_nod_deliveries_run_at').on(t.runAt).where(sql`${t.runAt} IS NOT NULL`),
+    index('idx_nod_deliveries_awaiting').on(t.phoneHash).where(sql`${t.awaitingReply}`),
     check(
       'delivery_nod_or_group_required',
       sql`${t.nodId} IS NOT NULL OR ${t.groupNodId} IS NOT NULL`,
     ),
   ],
 )
+
+/** Numbers that replied STOP to a WhatsApp nod. Only a keyed hash is kept. */
+export const whatsappOptOuts = pgTable('whatsapp_opt_outs', {
+  phoneHash: varchar('phone_hash', { length: 64 }).primaryKey(),
+  createdAt: timestamp('created_at').defaultNow(),
+})
 
 export const nodReactions = pgTable(
   'nod_reactions',

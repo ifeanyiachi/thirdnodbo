@@ -22,5 +22,6 @@ coverage/
 .DS_Store
 Thumbs.db
 .tanstack/
+keys.txt
 newkeys.txt
 vercel-new-production.txt

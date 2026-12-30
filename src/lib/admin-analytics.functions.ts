@@ -1,15 +1,17 @@
 import { createServerFn } from '@tanstack/react-start'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { z } from 'zod/v4'
-import { count, eq, and, isNull, gte, lte, sql, desc } from 'drizzle-orm'
+import { count, eq, and, isNull, gte, lte, sql, desc, type SQL } from 'drizzle-orm'
 import { requireAdmin } from './admin-session'
 import { db } from './db'
 import {
   users,
+  nodDeliveries,
   nods,
   orders,
   payments,
   searchQueryLogs,
+  whatsappOptOuts,
 } from './db/schema'
 
 type Period = 'daily' | 'weekly' | 'monthly'
@@ -209,6 +211,38 @@ export const getGeographicDistribution = createServerFn({
     country: r.country,
     count: r.userCount,
   }))
+})
+
+/**
+ * How far nods sent on WhatsApp in the last 30 days got. WhatsApp under-reports delivered and read,
+ * so replying YES counts as both. Opens come from the link in our message and are exact.
+ */
+export const getWhatsAppSummary = createServerFn({
+  method: 'GET',
+}).handler(async () => {
+  await requireAdmin('support_agent')
+
+  const now = new Date()
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30)
+  const d = nodDeliveries
+  const countWhere = (condition: SQL) => sql<number>`count(*) filter (where ${condition})`.mapWith(Number)
+
+  const [[nodCounts], [stops]] = await Promise.all([
+    db
+      .select({
+        sent: countWhere(sql`${d.status} in ('sent', 'delivered') or ${d.providerMessageId} is not null or ${d.repliedAt} is not null`),
+        delivered: countWhere(sql`${d.deliveredAt} is not null or ${d.repliedAt} is not null`),
+        read: countWhere(sql`${d.readAt} is not null or ${d.repliedAt} is not null`),
+        repliedYes: countWhere(sql`${d.repliedAt} is not null`),
+        opened: countWhere(sql`${d.openedAt} is not null`),
+      })
+      .from(d)
+      // A gift's password goes out as a message of its own, which isn't another nod.
+      .where(and(eq(d.channel, 'whatsapp'), isNull(d.giftLinkId), gte(d.createdAt, start))),
+    db.select({ value: count() }).from(whatsappOptOuts).where(gte(whatsappOptOuts.createdAt, start)),
+  ])
+
+  return { ...nodCounts!, stopped: stops?.value ?? 0 }
 })
 
 export const getAnalyticsSummary = createServerFn({
