@@ -237,7 +237,8 @@ export const getWhatsAppSummary = createServerFn({
         opened: countWhere(sql`${d.openedAt} is not null`),
       })
       .from(d)
-      .where(and(eq(d.channel, 'whatsapp'), gte(d.createdAt, start))),
+      // A gift's password goes out as a message of its own, which isn't another nod.
+      .where(and(eq(d.channel, 'whatsapp'), isNull(d.giftLinkId), gte(d.createdAt, start))),
     db.select({ value: count() }).from(whatsappOptOuts).where(gte(whatsappOptOuts.createdAt, start)),
   ])
 

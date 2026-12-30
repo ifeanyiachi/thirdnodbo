@@ -55,6 +55,7 @@ it('counts how far WhatsApp nods got', async () => {
     { ...sent, status: 'failed' },
     { ...sent, status: 'pending', providerMessageId: null },
     { ...sent, channel: 'email' },
+    { ...sent, giftLinkId: crypto.randomUUID() },
     { ...sent, createdAt: new Date(Date.now() - 40 * DAY) },
   ])
   await testDb.insert(whatsappOptOuts).values({ phoneHash: 'h' })

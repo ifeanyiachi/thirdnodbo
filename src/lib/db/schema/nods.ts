@@ -152,6 +152,8 @@ export const nodDeliveries = pgTable(
     repliedAt: timestamp('replied_at'),
     readAt: timestamp('read_at'),
     openedAt: timestamp('opened_at'),
+    // Set when the message is a gift's password. References gift_links in the main app's schema.
+    giftLinkId: uuid('gift_link_id'),
     createdAt: timestamp('created_at').defaultNow(),
     updatedAt: timestamp('updated_at').defaultNow(),
   },
