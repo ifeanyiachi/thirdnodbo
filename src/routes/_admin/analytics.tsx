@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import {
   getAnalyticsSummary,
+  getWhatsAppSummary,
   getUserGrowthData,
   getNodActivityData,
   getRevenueData,
@@ -35,16 +36,17 @@ import { Page, PageHeader } from '@/components/admin/page'
 
 export const Route = createFileRoute('/_admin/analytics')({
   loader: async () => {
-    const [summary, userGrowth, nodActivity, revenue, searches, geo] =
+    const [summary, whatsApp, userGrowth, nodActivity, revenue, searches, geo] =
       await Promise.all([
         getAnalyticsSummary(),
+        getWhatsAppSummary(),
         getUserGrowthData({ data: { period: 'daily' } }),
         getNodActivityData({ data: { period: 'daily' } }),
         getRevenueData({ data: { period: 'daily' } }),
         getTopSearchQueries(),
         getGeographicDistribution(),
       ])
-    return { summary, userGrowth, nodActivity, revenue, searches, geo }
+    return { summary, whatsApp, userGrowth, nodActivity, revenue, searches, geo }
   },
   component: AnalyticsDashboardPage,
 })
@@ -120,7 +122,7 @@ function ChangeIndicator({ change }: { change: number | null }) {
 
 function AnalyticsDashboardPage() {
   const loaderData = Route.useLoaderData()
-  const { summary, searches, geo } = loaderData
+  const { summary, whatsApp, searches, geo } = loaderData
 
   const [userPeriod, setUserPeriod] = useState<Period>('daily')
   const [nodPeriod, setNodPeriod] = useState<Period>('daily')
@@ -191,6 +193,15 @@ function AnalyticsDashboardPage() {
     },
   ]
 
+  const whatsAppFigures = [
+    { label: 'Sent', value: whatsApp.sent },
+    { label: 'Delivered', value: whatsApp.delivered, ofSent: true },
+    { label: 'Read', value: whatsApp.read, ofSent: true },
+    { label: 'Opened the link', value: whatsApp.opened, ofSent: true },
+    { label: 'Replied YES', value: whatsApp.repliedYes },
+    { label: 'Replied STOP', value: whatsApp.stopped },
+  ]
+
   return (
     <Page>
       <PageHeader
@@ -220,6 +231,30 @@ function AnalyticsDashboardPage() {
               </div>
             </div>
           ))}
+        </div>
+
+        {/* Nods sent on WhatsApp */}
+        <div className="rounded-xl border border-border bg-card p-5">
+          <h3 className="text-body font-semibold text-foreground">Nods on WhatsApp</h3>
+          <p className="mt-0.5 text-caption text-muted-foreground">
+            Last 30 days. WhatsApp doesn&rsquo;t report every delivery or read, so those two can be low. Only people we
+            haven&rsquo;t messaged before are asked to reply YES.
+          </p>
+          <dl className="mt-4 grid grid-cols-6 gap-4">
+            {whatsAppFigures.map((f) => (
+              <div key={f.label}>
+                <dt className="text-caption font-medium text-muted-foreground">{f.label}</dt>
+                <dd className="mt-1 text-title-lg text-foreground">
+                  {f.value.toLocaleString()}
+                  {f.ofSent && whatsApp.sent > 0 && (
+                    <span className="ml-1.5 text-caption font-medium text-muted-foreground">
+                      {Math.round((f.value / whatsApp.sent) * 100)}%
+                    </span>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
         {/* User growth chart */}

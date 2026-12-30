@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from 'vitest'
 import { createUser, signInAs } from '@/test/auth'
 import { createTables, testDb } from '@/test/db'
-import { getNodActivityData, getRevenueData, getUserGrowthData } from './admin-analytics.functions'
-import { nods, orders, payments } from './db/schema'
+import { getNodActivityData, getRevenueData, getUserGrowthData, getWhatsAppSummary } from './admin-analytics.functions'
+import { nodDeliveries, nods, orders, payments, whatsappOptOuts } from './db/schema'
 
 const DAY = 86_400_000
 const midnight = (at: Date) => `${at.toISOString().slice(0, 10)}T00:00:00.000Z`
@@ -42,4 +42,21 @@ it.each(['weekly', 'monthly'] as const)('charts group by %s', async (period) => 
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) expect(row.date).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/)
   }
+})
+
+it('counts how far WhatsApp nods got', async () => {
+  const [nod] = await testDb.select({ id: nods.id }).from(nods).limit(1)
+  const at = new Date()
+  const sent = { nodId: nod!.id, channel: 'whatsapp' as const, status: 'sent' as const, providerMessageId: '1' }
+  await testDb.insert(nodDeliveries).values([
+    sent,
+    { ...sent, repliedAt: at },
+    { ...sent, status: 'delivered', deliveredAt: at, readAt: at, openedAt: at },
+    { ...sent, status: 'failed' },
+    { ...sent, status: 'pending', providerMessageId: null },
+    { ...sent, channel: 'email' },
+    { ...sent, createdAt: new Date(Date.now() - 40 * DAY) },
+  ])
+  await testDb.insert(whatsappOptOuts).values({ phoneHash: 'h' })
+  expect(await getWhatsAppSummary()).toEqual({ sent: 4, delivered: 2, read: 2, repliedYes: 1, opened: 1, stopped: 1 })
 })
